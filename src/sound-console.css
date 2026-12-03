@@ -1,0 +1,211 @@
+.console-shortcut {
+  display: inline-block;
+  color: var(--forest);
+  font-weight: 600;
+  margin-inline-start: 0.4em;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sound-console {
+  margin: 30px 0 12px;
+  scroll-margin-top: 12px;
+}
+.console-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.console-head h2 {
+  margin: 0;
+  font: 400 clamp(32px, 3vw, 45px) / 1.1 var(--serif);
+  letter-spacing: -0.045em;
+}
+.console-tabs {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  background: #e9edde;
+  padding: 3px;
+  border: 1px solid #bfc8b2;
+  border-radius: 7px;
+}
+.console-tabs button,
+.console-btn {
+  padding: 8px 14px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.console-tabs button[aria-selected='true'] {
+  color: #fffaf0;
+  background: var(--forest);
+}
+.sound-console [role='tabpanel'] {
+  border: 1px solid #bdc6b0;
+  border-radius: 8px;
+  background: #f9f8ee;
+  padding: 19px 22px;
+}
+.console-layer-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1fr;
+  gap: 24px;
+}
+.console-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  align-self: start;
+}
+.console-group legend {
+  padding: 0;
+  margin: 0 0 12px;
+  font: 400 23px/1.15 var(--serif);
+}
+.console-fader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 6px;
+  align-items: center;
+  font-size: 13px;
+}
+.console-fader + .console-fader {
+  margin-top: 5px;
+}
+.console-fader b {
+  color: var(--ink-2);
+  font: 11px var(--mono);
+}
+.console-fader input {
+  grid-column: 1/-1;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--forest);
+  cursor: pointer;
+}
+.console-patch-head,
+.console-patch-head label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  font-size: 13px;
+}
+.console-patch-head {
+  margin-bottom: 18px;
+}
+.console-patch select,
+.routing-voice select {
+  min-height: 32px;
+  border: 1px solid #b8c2ae;
+  color: var(--ink);
+  background: #f5f4e8;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font: inherit;
+}
+.console-btn {
+  background: var(--forest);
+  color: #fffbef;
+}
+.console-knobs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px 24px;
+}
+.console-knobs .console-fader {
+  margin: 0;
+}
+.console-wave {
+  display: grid;
+  align-items: start;
+  gap: 5px;
+  font-size: 13px;
+}
+.console-reset {
+  margin-top: 16px;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.console-hint {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+@media (max-width: 700px) {
+  .console-layer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 18px;
+  }
+  .console-group:first-child {
+    grid-row: span 2;
+  }
+  .console-knobs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .sound-console [role='tabpanel'] {
+    padding: 15px;
+  }
+}
+@media (max-width: 440px) {
+  .console-layer-grid {
+    display: block;
+  }
+  .console-group + .console-group {
+    border-top: 1px solid var(--rule);
+    padding-top: 11px;
+    margin-top: 12px;
+  }
+  .console-group + .console-group legend {
+    float: left;
+    width: 100%;
+  }
+  .console-fader {
+    clear: both;
+  }
+  .console-tabs button {
+    padding-inline: 12px;
+  }
+}
+
+.console-routing {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+.console-routing summary {
+  cursor: pointer;
+  color: var(--forest);
+  font-size: 14px;
+  font-weight: 600;
+}
+.routing-body {
+  margin-top: 12px;
+}
+.routing-voice {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.console-route-faders {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 20px;
+}
+.console-route-faders .console-fader {
+  margin: 0;
+}
+@media (max-width: 700px) {
+  .console-route-faders {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
