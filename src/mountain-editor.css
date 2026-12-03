@@ -1,0 +1,101 @@
+.peak-editor {
+  display: grid;
+  grid-template-columns: minmax(168px, 1.4fr) minmax(110px, 1fr) minmax(73px, 0.65fr) repeat(2, minmax(105px, 1fr)) auto;
+  gap: 12px 22px;
+  align-items: center;
+  border-top: 1px solid var(--rule);
+  padding: 15px 20px;
+  background: #f2f2e6;
+  scroll-margin-top: 12px;
+}
+.peak-heading h2 {
+  margin: 0;
+  font: 400 25px/1.05 var(--serif);
+  letter-spacing: -0.025em;
+}
+.peak-heading p,
+.peak-editor small {
+  margin: 4px 0 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.peak-fields,
+.peak-audition {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.peak-fields label {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.peak-fields select {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  font: inherit;
+  font-size: 14px;
+  border: 1px solid #b4bea7;
+  color: var(--ink);
+  background: #fbfaf1;
+  border-radius: 5px;
+  padding: 4px 6px;
+}
+.peak-slider label {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+.peak-slider label span {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.peak-fields input {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  height: 34px;
+  accent-color: var(--forest);
+}
+.peak-audition button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  min-height: 34px;
+  border-radius: 5px;
+  background: var(--forest);
+  color: #fffbed;
+  font-size: 13px;
+  font-weight: 600;
+}
+@media (max-width: 1060px) {
+  .peak-editor {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.7fr) repeat(2, minmax(0, 1fr)) auto;
+  }
+  .peak-heading {
+    grid-column: 1/-1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 3px 12px;
+  }
+}
+@media (max-width: 640px) {
+  .peak-editor {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    padding: 13px 12px;
+    gap: 8px 14px;
+  }
+  .peak-audition {
+    align-self: end;
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .peak-audition button {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+}
