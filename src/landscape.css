@@ -1,0 +1,204 @@
+.terrain-world {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: clamp(300px, 32vw, 420px);
+  overflow: hidden;
+  background: #e9e7cb;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.terrain-world:focus-visible {
+  outline: 3px solid #a66037;
+  outline-offset: -3px;
+}
+.terrain-tool-plant {
+  cursor: crosshair;
+}
+.terrain-layers,
+.terrain-layers canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+.terrain-rock,
+.terrain-peaks {
+  transform: scaleY(var(--mountain-breath, 1));
+  transform-origin: center 60%;
+}
+.terrain-world .terrain-tree {
+  box-sizing: border-box;
+  position: absolute;
+  display: block;
+  transform: translate(-50%, -96%);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  line-height: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.terrain-tree svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.terrain-world .terrain-erasable {
+  cursor: pointer;
+  pointer-events: auto;
+}
+.terrain-erasable:hover svg,
+.terrain-erasable:focus-visible svg {
+  filter: drop-shadow(1px 0 #fff2cc) drop-shadow(-1px 0 #fff2cc) drop-shadow(0 0 3px #83492d);
+}
+.terrain-erasable:focus-visible {
+  outline: 1px dashed #784e2d;
+}
+.terrain-preview {
+  position: absolute;
+  width: 20px;
+  height: 9px;
+  background: #faf1ce9c;
+  border: 1px dashed currentColor;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.terrain-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 248, 214, 0.9);
+  box-shadow: 1px 0 0 rgba(46, 75, 59, 0.45);
+  pointer-events: none;
+}
+.terrain-playhead::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -4px;
+  border-top: 7px solid #304f3d;
+  border-right: 4.5px solid transparent;
+  border-left: 4.5px solid transparent;
+}
+@media (max-width: 540px) {
+  .terrain-world {
+    height: clamp(280px, 82vw, 360px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .terrain-rock,
+  .terrain-peaks {
+    transform: none;
+  }
+}
+
+.terrain-world .terrain-selectable {
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+}
+.terrain-world .terrain-tool-move,
+.terrain-tool-move {
+  cursor: crosshair;
+}
+.terrain-tool-move .terrain-selectable {
+  pointer-events: none;
+}
+.terrain-selectable:focus-visible {
+  outline: 2px dashed #814e27;
+  outline-offset: 1px;
+  border-radius: 40%;
+}
+.terrain-selectable:hover svg {
+  filter: brightness(1.1) drop-shadow(0 0 1px #fff5d1);
+}
+.terrain-tree.terrain-selected::before {
+  content: '';
+  position: absolute;
+  left: 31%;
+  right: 31%;
+  bottom: -1%;
+  height: 6%;
+  border: 1.5px solid #ad5131;
+  border-radius: 50%;
+  background: #fbebbe88;
+}
+.terrain-tree.terrain-muted svg {
+  opacity: 0.52;
+  filter: saturate(0.35);
+}
+.terrain-grove {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  pointer-events: none;
+}
+.terrain-selectable.terrain-selected {
+  z-index: 1;
+}
+
+.terrain-peaks {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.terrain-peak {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.terrain-peak span {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #f8f3d5;
+  border: 1.5px solid #3d5546;
+  box-shadow: 0 0 0 1.5px #f6f1d682;
+}
+.terrain-peak[data-muted] span {
+  background: #a5b0a0;
+  border-style: dashed;
+}
+.terrain-peak[aria-pressed='true'] span,
+.terrain-peak:hover span,
+.terrain-peak:focus-visible span {
+  background: #fff2bb;
+  border-color: #914728;
+  box-shadow: 0 0 0 3px #f8edce;
+}
+.terrain-peak[data-sounding] span {
+  background: #ffdd83;
+  border-color: #994822;
+  box-shadow:
+    0 0 0 3px #fff2bf,
+    0 0 0 6px #a8562f;
+}
+@media (max-width: 600px) {
+  .terrain-peak {
+    width: 24px;
+    height: 24px;
+  }
+  .terrain-peak span {
+    width: 7px;
+    height: 7px;
+  }
+}
