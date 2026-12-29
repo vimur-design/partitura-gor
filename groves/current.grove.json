@@ -1,0 +1,701 @@
+{
+  "format": "partitura-gor",
+  "version": 7,
+  "trees": [
+    {
+      "id": "grove-0",
+      "x": 0.053,
+      "y": 0.62,
+      "voice": "strings",
+      "seed": 158555187,
+      "shape": "shape5",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "grove-1",
+      "x": 0.107,
+      "y": 0.25,
+      "voice": "flute",
+      "seed": 141777568,
+      "shape": "shape1",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "grove-2",
+      "x": 0.178,
+      "y": 0.46,
+      "voice": "harp",
+      "seed": 192110425,
+      "shape": "shape2",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "grove-3",
+      "x": 0.247,
+      "y": 0.72,
+      "voice": "bass",
+      "seed": 175332806,
+      "shape": "shape4",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "grove-4",
+      "x": 0.316536970480391,
+      "y": 0.33095150102683774,
+      "voice": "strings",
+      "seed": 225665663,
+      "shape": "shape5",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "grove-5",
+      "x": 0.366,
+      "y": 0.58,
+      "voice": "harp",
+      "seed": 208888044,
+      "shape": "shape2",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "grove-6",
+      "x": 0.434,
+      "y": 0.21,
+      "voice": "flute",
+      "seed": 259220901,
+      "shape": "shape1",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "grove-7",
+      "x": 0.5,
+      "y": 0.44,
+      "voice": "bass",
+      "seed": 242443282,
+      "shape": "shape4",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "grove-8",
+      "x": 0.55,
+      "y": 0.7,
+      "voice": "strings",
+      "seed": 292776139,
+      "shape": "shape5",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "grove-9",
+      "x": 0.606,
+      "y": 0.36,
+      "voice": "harp",
+      "seed": 275998520,
+      "shape": "shape2",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "grove-10",
+      "x": 0.675,
+      "y": 0.61,
+      "voice": "flute",
+      "seed": 3717697712,
+      "shape": "shape1",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "grove-11",
+      "x": 0.71,
+      "y": 0.2,
+      "voice": "strings",
+      "seed": 3734475331,
+      "shape": "shape5",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "grove-12",
+      "x": 0.775,
+      "y": 0.42,
+      "voice": "bass",
+      "seed": 3751252950,
+      "shape": "shape4",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "grove-13",
+      "x": 0.848,
+      "y": 0.68,
+      "voice": "harp",
+      "seed": 3768030569,
+      "shape": "shape2",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "grove-14",
+      "x": 0.915,
+      "y": 0.36,
+      "voice": "strings",
+      "seed": 3784808188,
+      "shape": "shape5",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "65e2282c-342a-49ef-8255-e78b04145fe4",
+      "x": 0.3487394957983193,
+      "y": 0,
+      "voice": "strings",
+      "seed": 1748072087,
+      "shape": "shape5",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "48a5e2d6-916e-4948-857f-e10998367f57",
+      "x": 0.6491596638655462,
+      "y": 0,
+      "voice": "strings",
+      "seed": 2202742168,
+      "shape": "shape5",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "8df0fcdb-cd50-4c7d-8a07-239f27657ba2",
+      "x": 0.7681689863445378,
+      "y": 0,
+      "voice": "strings",
+      "seed": 747300710,
+      "shape": "shape5",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "6d28d3b3-01d2-4f36-ad49-7ba0bece911f",
+      "x": 0.7681689863445378,
+      "y": 0,
+      "voice": "strings",
+      "seed": 176945803,
+      "shape": "shape5",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "f6472abc-98ec-4b4d-b1b5-2c7c876e5611",
+      "x": 0.4339551135045972,
+      "y": 0.8321885114940265,
+      "voice": "strings",
+      "seed": 2559705798,
+      "shape": "shape5",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "0df0a8ca-5f50-463c-ada5-0d4b6b37dbbe",
+      "x": 0.2441941003911343,
+      "y": 0,
+      "voice": "strings",
+      "seed": 1052307268,
+      "shape": "shape5",
+      "height": 0.8,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false
+    },
+    {
+      "id": "part-1",
+      "x": 0.216,
+      "y": 0.31,
+      "voice": "flute",
+      "seed": 663102716,
+      "shape": "shape1",
+      "height": 0.77,
+      "width": 0.65,
+      "density": 0.55,
+      "muted": false,
+      "music": {
+        "branchesOnly": true,
+        "level": 0.34,
+        "decay": 0.75,
+        "octave": -1,
+        "steps": {
+          "1": "rest",
+          "2": 1,
+          "3": "rest",
+          "4": 2,
+          "5": "rest"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "x": 0.281,
+      "y": 0.17,
+      "voice": "harp",
+      "seed": 713435573,
+      "shape": "shape2",
+      "height": 0.76,
+      "width": 0.7,
+      "density": 0.55,
+      "muted": false,
+      "music": {
+        "branchesOnly": true,
+        "level": 0.37,
+        "decay": 0.75,
+        "steps": {
+          "1": "rest",
+          "2": 1,
+          "3": "rest",
+          "4": 2,
+          "5": "rest"
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "x": 0.395,
+      "y": 0.21,
+      "voice": "strings",
+      "seed": 696657954,
+      "shape": "shape5",
+      "height": 0.73,
+      "width": 0.64,
+      "density": 0.55,
+      "muted": false,
+      "music": {
+        "branchesOnly": true,
+        "level": 0.36,
+        "decay": 0.75,
+        "steps": {
+          "1": "rest",
+          "2": 1,
+          "3": "rest",
+          "4": 2,
+          "5": "rest"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "x": 0.483,
+      "y": 0.08,
+      "voice": "harp",
+      "seed": 612769859,
+      "shape": "shape2",
+      "height": 0.82,
+      "width": 0.75,
+      "density": 0.55,
+      "muted": false,
+      "music": {
+        "branchesOnly": true,
+        "level": 0.44,
+        "decay": 0.75,
+        "steps": {
+          "0": "rest",
+          "1": 0,
+          "2": 1,
+          "3": 2,
+          "4": "rest",
+          "5": "rest"
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "x": 0.507,
+      "y": 0.785,
+      "voice": "flute",
+      "seed": 595992240,
+      "shape": "shape1",
+      "height": 0.86,
+      "width": 0.7,
+      "density": 0.55,
+      "muted": false,
+      "music": {
+        "branchesOnly": true,
+        "level": 0.43,
+        "decay": 0.75,
+        "octave": -1,
+        "steps": {
+          "0": 2,
+          "1": 1,
+          "2": 0,
+          "3": "rest",
+          "4": 1,
+          "5": "rest"
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "x": 0.555,
+      "y": 0.085,
+      "voice": "strings",
+      "seed": 646325097,
+      "shape": "shape5",
+      "height": 0.74,
+      "width": 0.69,
+      "density": 0.55,
+      "muted": false,
+      "music": {
+        "branchesOnly": true,
+        "level": 0.46,
+        "decay": 0.75,
+        "steps": {
+          "0": 2,
+          "1": 1,
+          "2": 0,
+          "3": "rest",
+          "4": 1,
+          "5": "rest"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "x": 0.599,
+      "y": 0.83,
+      "voice": "harp",
+      "seed": 629547478,
+      "shape": "shape2",
+      "height": 0.83,
+      "width": 0.77,
+      "density": 0.55,
+      "muted": false,
+      "music": {
+        "branchesOnly": true,
+        "level": 0.51,
+        "decay": 0.75,
+        "steps": {
+          "0": 2,
+          "1": 1,
+          "2": 0,
+          "3": "rest",
+          "4": 1,
+          "5": "rest"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "x": 0.646,
+      "y": 0.41,
+      "voice": "flute",
+      "seed": 814101287,
+      "shape": "shape1",
+      "height": 0.88,
+      "width": 0.64,
+      "density": 0.55,
+      "muted": false,
+      "music": {
+        "branchesOnly": true,
+        "level": 0.41,
+        "decay": 0.75,
+        "octave": -1,
+        "steps": {
+          "0": 2,
+          "1": 1,
+          "2": 0,
+          "3": "rest",
+          "4": 1,
+          "5": "rest"
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "x": 0.717,
+      "y": 0.76,
+      "voice": "strings",
+      "seed": 797323668,
+      "shape": "shape5",
+      "height": 0.88,
+      "width": 0.77,
+      "density": 0.55,
+      "muted": false,
+      "music": {
+        "branchesOnly": true,
+        "level": 0.5,
+        "decay": 0.75,
+        "steps": {
+          "0": 2,
+          "1": 1,
+          "2": 0,
+          "3": "rest",
+          "4": 1,
+          "5": "rest"
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "x": 0.744,
+      "y": 0.255,
+      "voice": "harp",
+      "seed": 69987620,
+      "shape": "shape2",
+      "height": 0.74,
+      "width": 0.65,
+      "density": 0.55,
+      "muted": false,
+      "music": {
+        "branchesOnly": true,
+        "level": 0.46,
+        "decay": 0.75,
+        "steps": {
+          "0": 2,
+          "1": 1,
+          "2": 0,
+          "3": "rest",
+          "4": 1,
+          "5": "rest"
+        }
+      }
+    }
+  ],
+  "mountains": {
+    "mist": {
+      "midi": 34,
+      "level": 0.64,
+      "duration": 1.4
+    },
+    "silver": {
+      "midi": 45,
+      "level": 0.73,
+      "duration": 1.4,
+      "x": 438,
+      "y": 77
+    },
+    "distant": {
+      "midi": 53,
+      "level": 0.21,
+      "duration": 5.65,
+      "x": 645,
+      "y": 36
+    },
+    "moon": {
+      "midi": 31,
+      "level": 0.68,
+      "duration": 1.4
+    },
+    "west": {
+      "midi": 38,
+      "level": 0.78,
+      "duration": 1.6
+    },
+    "slate": {
+      "midi": 28,
+      "level": 0.77,
+      "duration": 1.4,
+      "x": 532,
+      "y": 161
+    },
+    "east": {
+      "midi": 38,
+      "level": 0.8,
+      "duration": 1.4
+    },
+    "white": {
+      "midi": 26,
+      "level": 0.84,
+      "duration": 1.4,
+      "x": 283,
+      "y": 94
+    },
+    "pine": {
+      "midi": 41,
+      "level": 0.74,
+      "duration": 1.4
+    },
+    "granite": {
+      "midi": 40,
+      "level": 0.8,
+      "duration": 1.4
+    },
+    "summit": {
+      "midi": 36,
+      "level": 0.9,
+      "duration": 1.4
+    },
+    "river": {
+      "midi": 34,
+      "level": 0.82,
+      "duration": 1.4
+    },
+    "evening": {
+      "midi": 33,
+      "level": 0.64,
+      "duration": 1.4
+    }
+  },
+  "sound": {
+    "layers": {
+      "master": 0.89,
+      "bass": 1,
+      "mountains": 1,
+      "orchestra": 1,
+      "arpeggio": 1,
+      "manual": 1,
+      "preview": 1,
+      "wood": 1,
+      "tone": 1,
+      "room": 0.35
+    },
+    "voices": {
+      "bass": {
+        "attack": 0.036,
+        "release": 0.17,
+        "cutoff": 490,
+        "octave": 0,
+        "pan": 0,
+        "harmonics": 1,
+        "waveform": "native"
+      },
+      "strings": {
+        "attack": 0.22,
+        "release": 0.37,
+        "cutoff": 1460,
+        "octave": 0,
+        "pan": 0,
+        "harmonics": 1,
+        "waveform": "native"
+      },
+      "flute": {
+        "attack": 0.095,
+        "release": 0.15,
+        "cutoff": 3000,
+        "vibratoDepth": 9,
+        "vibratoRate": 5.1,
+        "octave": 0,
+        "pan": 0,
+        "harmonics": 1,
+        "waveform": "native"
+      },
+      "harp": {
+        "attack": 0.009,
+        "release": 0.24,
+        "cutoff": 3200,
+        "octave": 0,
+        "pan": 0,
+        "harmonics": 1,
+        "waveform": "native"
+      }
+    },
+    "routes": {
+      "bass": {
+        "score": 1,
+        "arpeggio": 1,
+        "manual": 1,
+        "preview": 1
+      },
+      "strings": {
+        "score": 1,
+        "arpeggio": 1,
+        "manual": 1,
+        "preview": 1
+      },
+      "flute": {
+        "score": 1,
+        "arpeggio": 1,
+        "manual": 1,
+        "preview": 1
+      },
+      "harp": {
+        "score": 1,
+        "arpeggio": 1,
+        "manual": 1,
+        "preview": 1
+      }
+    },
+    "previews": {
+      "bass": {
+        "midi": null,
+        "duration": 0.85,
+        "velocity": 0.78
+      },
+      "strings": {
+        "midi": null,
+        "duration": 0.85,
+        "velocity": 0.78
+      },
+      "flute": {
+        "midi": null,
+        "duration": 0.85,
+        "velocity": 0.78
+      },
+      "harp": {
+        "midi": null,
+        "duration": 0.85,
+        "velocity": 0.78
+      }
+    }
+  },
+  "score": {
+    "bars": {}
+  },
+  "bpm": 80,
+  "levels": {
+    "bass": 0.77,
+    "strings": 0.68,
+    "flute": 0.58,
+    "harp": 0.64
+  },
+  "muted": {
+    "bass": false,
+    "strings": false,
+    "flute": false,
+    "harp": false
+  }
+}
