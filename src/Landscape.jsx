@@ -1,15 +1,23 @@
-import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { closestLimbIndex, limbPath, MiniTreeCrown } from './TreeGeometry.jsx';
 import { getTreeBranches } from './branches.js';
 import { treeSvgHeight } from './tree-phrase.js';
+import {
+  bankY, projection, placement, groundPoint, plantingX, treeSpan,
+  dragTreePosition, stepTreeX, TREE_DRAG_THRESHOLD,
+} from './tree-position.js';
 import { createMountainMotion } from './mountain-motion.js';
+import { mountainProfile } from './mountain-profile.js';
 import {
   DEFAULT_MOUNTAINS,
-  MOUNTAINS,
+  mountainsFor,
+  MOUNTAIN_BOUNDS,
   MOUNTAIN_WIDTH,
   MOUNTAIN_HEIGHT,
   mountainProjection,
+  summitX,
 } from './mountains.js';
+import { TOTAL_BEATS } from './score.js';
 import { pitchName } from './pitch-name.js';
 import { VOICE_META } from './garden.js';
 import './landscape.css';
@@ -17,12 +25,6 @@ import './landscape.css';
 const WIDTH = MOUNTAIN_WIDTH;
 const HEIGHT = MOUNTAIN_HEIGHT;
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
-
-function projection(width, height) {
-  const scale = height / HEIGHT;
-  const sx = Math.max(scale, width / WIDTH);
-  return { sx, sy: scale, left: (WIDTH - width / sx) * 0.57 };
-}
 
 function randomSource(seed) {
   let state = seed;
@@ -134,158 +136,41 @@ function sky(ctx) {
   }
 }
 
-const PROFILES = [
-  [
-    [
-      [-122, 120],
-      [-95, 101],
-      [-80, 78],
-      [-67, 72],
-      [-57, 56],
-      [-47, 61],
-      [-35, 38],
-      [-26, 30],
-      [-18, 25],
-      [-9, 7],
-      [0, 0],
-    ],
-    [
-      [0, 0],
-      [10, 14],
-      [16, 16],
-      [26, 38],
-      [40, 42],
-      [47, 33],
-      [54, 38],
-      [61, 56],
-      [79, 67],
-      [92, 92],
-      [105, 97],
-      [123, 121],
-    ],
-  ],
-  [
-    [
-      [-122, 120],
-      [-99, 107],
-      [-91, 92],
-      [-74, 87],
-      [-57, 63],
-      [-40, 60],
-      [-34, 47],
-      [-25, 40],
-      [-17, 17],
-      [-8, 11],
-      [0, 0],
-    ],
-    [
-      [0, 0],
-      [10, 6],
-      [16, 4],
-      [26, 17],
-      [35, 22],
-      [49, 51],
-      [59, 57],
-      [68, 52],
-      [76, 64],
-      [84, 77],
-      [91, 80],
-      [124, 122],
-    ],
-  ],
-  [
-    [
-      [-122, 120],
-      [-93, 92],
-      [-77, 79],
-      [-66, 58],
-      [-52, 53],
-      [-41, 36],
-      [-31, 29],
-      [-18, 24],
-      [-9, 17],
-      [-5, 4],
-      [0, 0],
-    ],
-    [
-      [0, 0],
-      [8, 18],
-      [18, 27],
-      [28, 40],
-      [35, 44],
-      [42, 41],
-      [51, 55],
-      [66, 69],
-      [76, 70],
-      [88, 86],
-      [102, 94],
-      [124, 122],
-    ],
-  ],
-  [
-    [
-      [-122, 120],
-      [-103, 99],
-      [-88, 88],
-      [-77, 83],
-      [-64, 63],
-      [-52, 53],
-      [-42, 37],
-      [-36, 33],
-      [-28, 42],
-      [-18, 28],
-      [-9, 21],
-      [-2, 5],
-      [0, 0],
-    ],
-    [
-      [0, 0],
-      [10, 13],
-      [21, 15],
-      [34, 35],
-      [48, 44],
-      [57, 46],
-      [65, 59],
-      [73, 55],
-      [81, 68],
-      [100, 83],
-      [112, 104],
-      [124, 122],
-    ],
-  ],
-];
-
 function peak(ctx, x, y, width, height, palette, seed) {
-  const random = randomSource(seed);
+  const random = randomSource(seed * 97);
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(width / 200, height / 120);
-  const [west, east] = PROFILES[seed % PROFILES.length];
-  const left = roughLine(west, random, 3.7, 4);
-  const right = roughLine(east, random, 3.2, 4);
+  const face = (side) =>
+    Array.from({ length: 121 }, (_, i) => {
+      const x = side * i;
+      return [x, 120 * (1 - mountainProfile(seed, x / 120))];
+    });
+  const left = face(-1).reverse();
+  const right = face(1);
   const bend = (random() - 0.3) * 30;
   const ridge = roughLine(
     [
       [0, 0],
       [1, 10],
-      [-3, 19],
-      [3, 29],
-      [-1, 39],
-      [6 + bend * 0.3, 49],
-      [2 + bend * 0.55, 60],
-      [9 + bend * 0.8, 78],
-      [3 + bend * 0.85, 89],
+      [-1, 19],
+      [2, 29],
+      [1 + bend * 0.15, 39],
+      [5 + bend * 0.3, 49],
+      [3 + bend * 0.55, 60],
+      [8 + bend * 0.8, 78],
+      [5 + bend * 0.85, 89],
       [15 + bend, 108],
       [13 + bend, 124],
     ],
     random,
-    2.2,
+    1.4,
     4,
   );
-  const boundary = polygon([...left, ...right.slice(1), [124, 126], [-120, 126]]);
+  const boundary = polygon([...left, ...right.slice(1), [120, 126], [-120, 126]]);
   ctx.clip(boundary);
   fill(ctx, boundary, palette.light);
-  const shade = polygon([...ridge, [124, 126], ...right.slice().reverse()]);
+  const shade = polygon([...ridge, [120, 126], ...right.slice().reverse()]);
   fill(ctx, shade, palette.shade);
 
   for (const side of [-1, 1]) {
@@ -386,7 +271,7 @@ function peak(ctx, x, y, width, height, palette, seed) {
   ctx.restore();
 }
 
-function paintMountains(ctx) {
+function paintMountains(ctx, peaks) {
   const mist = {
     light: '#c5ceb4',
     shade: '#adbea7',
@@ -420,13 +305,9 @@ function paintMountains(ctx) {
     snow: '#e6e2be',
   };
   const palettes = { mist, far, rock, main };
-  for (const { x, y, width, height, palette, seed } of MOUNTAINS) {
+  for (const { x, y, width, height, palette, seed } of peaks) {
     peak(ctx, x, y, width, height, palettes[palette], seed);
   }
-}
-
-function bankY(x) {
-  return 251 + 15 * Math.sin(x / 147 - 1.1) + 8 * Math.sin(x / 72 + 0.4);
 }
 
 function ground(ctx) {
@@ -543,10 +424,11 @@ function ground(ctx) {
   for (let i = 0; i < 8100; i++) ctx.fillRect(random() * WIDTH, random() * HEIGHT, random() + 0.3, 0.6);
 }
 
-const peaksFromWest = [...MOUNTAINS].sort((a, b) => a.x - b.x);
-
-const PeakMarkers = memo(function PeakMarkers({ settings, size, selectedId, onSelect, engine }) {
+const PeakMarkers = memo(function PeakMarkers({ peaks, drag, size, selectedId, onSelect, onPreview, onMove, engine }) {
+  const peaksFromWest = useMemo(() => [...peaks].sort((a, b) => a.x - b.x), [peaks]);
   const [sounding, setSounding] = useState(null);
+  const gesture = useRef(null);
+  const ignoreClick = useRef(null);
   useEffect(() => {
     let timer;
     const unsubscribe = engine.subscribeMountainHits(({ id }) => {
@@ -560,11 +442,58 @@ const PeakMarkers = memo(function PeakMarkers({ settings, size, selectedId, onSe
     };
   }, [engine]);
   if (!size.width) return null;
-  const { sy, offsetY } = mountainProjection(size.width, size.height);
+  const { sx, sy, offsetY } = mountainProjection(size.width, size.height);
+  const limitY = (y) => clamp(Math.round(y), MOUNTAIN_BOUNDS.minY, MOUNTAIN_BOUNDS.maxY);
+  function start(event, id, x, y) {
+    if (!onMove || !event.isPrimary || event.button !== 0 || gesture.current) return;
+    ignoreClick.current = null;
+    const box = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    gesture.current = {
+      id, x, y, pointer: event.pointerId, startX: event.clientX, startY: event.clientY,
+      offset: event.clientY - (box.top + box.height / 2),
+    };
+  }
+  function position(event, g) {
+    const dx = event.clientX - g.startX;
+    const dy = event.clientY - g.startY;
+    const layer = event.currentTarget.parentElement.getBoundingClientRect();
+    const x = Math.abs(dx) < Math.max(5, Math.abs(dy) * 0.15)
+      ? g.x
+      : summitX(peaks, g.id, g.x + Math.round((dx * WIDTH) / layer.width));
+    const localY = ((event.clientY - g.offset - layer.top) * size.height) / layer.height;
+    const y = Math.abs(dy) < Math.max(5, Math.abs(dx) * 0.15)
+      ? g.y
+      : limitY((localY - offsetY) / sy);
+    return { id: g.id, x, y };
+  }
+  function track(event) {
+    const g = gesture.current;
+    if (!g || g.pointer !== event.pointerId) return;
+    if (!g.preview && Math.max(Math.abs(event.clientX - g.startX), Math.abs(event.clientY - g.startY)) < 5)
+      return;
+    const next = position(event, g);
+    if (next.x === g.preview?.x && next.y === g.preview?.y) return;
+    g.preview = next;
+    onPreview(next);
+  }
+  function finish(event, cancelled) {
+    const g = gesture.current;
+    if (!g || g.pointer !== event.pointerId) return;
+    gesture.current = null;
+    if (!g.preview) return;
+    ignoreClick.current = g.id;
+    onPreview(null);
+    if (cancelled) return;
+    const { x, y } = position(event, g);
+    if (x !== g.x || y !== g.y) onMove(g.id, y === g.y ? { x } : { x, y });
+  }
   return (
     <div className="terrain-peaks" role="group" aria-label="Играющие вершины">
-      {peaksFromWest.map(({ id, name, progress, y }) => {
-        const { midi, level } = settings[id];
+      {peaksFromWest.map(({ id, name, x, y, midi, level }, index) => {
+        const pos = drag?.id === id ? drag : { x, y };
+        const gap = Math.min(x - (peaksFromWest[index - 1]?.x ?? 0),
+          (peaksFromWest[index + 1]?.x ?? WIDTH) - x);
         const label = name + ' · ' + pitchName(midi) + ' · ' + Math.round(level * 100) + '%';
         return (
           <button
@@ -574,12 +503,37 @@ const PeakMarkers = memo(function PeakMarkers({ settings, size, selectedId, onSe
             data-mountain-id={id}
             data-sounding={sounding === id || undefined}
             data-muted={level === 0 || undefined}
-            style={{ left: progress * 100 + '%', top: offsetY + y * sy }}
+            style={{ left: (pos.x / WIDTH) * 100 + '%', top: offsetY + pos.y * sy, maxWidth: gap * sx * 1.6 }}
             aria-pressed={selectedId === id}
             aria-label={'Настроить вершину ' + label}
-            title={label}
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
+            title={label + '\n← → время пика · ↑ ↓ высота горы · Shift для точного шага'}
+            onPointerDown={(event) => start(event, id, x, y)}
+            onPointerMove={track}
+            onPointerUp={(event) => finish(event, false)}
+            onPointerCancel={(event) => finish(event, true)}
+            onLostPointerCapture={(event) => finish(event, true)}
+            onKeyDown={(event) => {
+              if (!onMove || gesture.current || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+              event.preventDefault();
+              if (event.repeat) return;
+              if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                const direction = event.key === 'ArrowLeft' ? -1 : 1;
+                const step = event.shiftKey ? 1 : WIDTH / TOTAL_BEATS;
+                const next = summitX(peaks, id, x + direction * step, direction);
+                if (next !== x) onMove(id, { x: next });
+              } else {
+                const step = event.shiftKey ? 1 : 8;
+                const next = limitY(y + (event.key === 'ArrowUp' ? -step : step));
+                if (next !== y) onMove(id, { y: next });
+              }
+            }}
             onClick={(event) => {
               event.stopPropagation();
+              if (event.detail && ignoreClick.current === id) {
+                ignoreClick.current = null;
+                return;
+              }
               onSelect(id);
             }}
           >
@@ -594,16 +548,25 @@ const PeakMarkers = memo(function PeakMarkers({ settings, size, selectedId, onSe
 const Terrain = memo(function Terrain({
   size,
   bass,
+  ridge,
   mountainMotion,
   mountains,
+  previewMountains,
+  drag,
+  onPreviewMountain,
   selectedMountainId,
   onSelectMountain,
+  onMoveMountain,
   engine,
 }) {
   const skyRef = useRef(null),
     rockRef = useRef(null),
     groundRef = useRef(null);
   const motion = useRef(null);
+  const markers = useMemo(() => mountainsFor(mountains), [mountains]);
+  const peaks = useMemo(() => previewMountains === mountains ? markers : mountainsFor(previewMountains),
+    [markers, previewMountains, mountains]);
+  const painted = useRef(null);
   useLayoutEffect(() => {
     const layers = rockRef.current.parentElement;
     const relief = createMountainMotion((scale) => layers.style.setProperty('--mountain-breath', scale));
@@ -616,6 +579,14 @@ const Terrain = memo(function Terrain({
   useLayoutEffect(() => {
     const { width, height } = size;
     if (!width || !height) return;
+    const resized = painted.current?.size !== size;
+    if (!resized) {
+      const previous = painted.current.peaks;
+      if (peaks.every(({ id, x, y, width }, i) => {
+        const old = previous[i];
+        return id === old.id && x === old.x && y === old.y && width === old.width;
+      })) return;
+    }
     const ratio = Math.min(window.devicePixelRatio || 1, 2.5);
     const { sx, sy, left } = projection(width, height);
     for (const [ref, draw] of [
@@ -623,6 +594,7 @@ const Terrain = memo(function Terrain({
       [rockRef, paintMountains],
       [groundRef, ground],
     ]) {
+      if (!resized && ref !== rockRef) continue;
       const canvas = ref.current;
       canvas.width = Math.ceil(width * ratio);
       canvas.height = Math.ceil(height * ratio);
@@ -633,19 +605,34 @@ const Terrain = memo(function Terrain({
       } else {
         ctx.setTransform(ratio * sx, 0, 0, ratio * sy, -left * sx * ratio, 0);
       }
-      draw(ctx);
+      draw(ctx, peaks);
     }
-  }, [size]);
+    painted.current = { size, peaks };
+  }, [size, peaks]);
+  const { sy, offsetY } = mountainProjection(size.width, size.height);
   return (
     <div className="terrain-layers">
       <canvas ref={skyRef} aria-hidden="true" />
       <canvas ref={rockRef} className="terrain-rock" aria-hidden="true" />
       <canvas ref={groundRef} aria-hidden="true" />
+      {ridge && !drag && (
+        <div className="terrain-ridge" aria-hidden="true">
+          <span style={{
+            left: ridge.progress * 100 + '%',
+            top: offsetY + ridge.y * sy,
+            opacity: Math.min(1, Math.sqrt(ridge.gain) * 2),
+            transform: `translate(-50%, -50%) scale(${0.8 + 0.8 * ridge.gain})`,
+          }} />
+        </div>
+      )}
       <PeakMarkers
-        settings={mountains}
+        peaks={markers}
+        drag={drag}
         size={size}
         selectedId={selectedMountainId}
         onSelect={onSelectMountain}
+        onPreview={onPreviewMountain}
+        onMove={onMoveMountain}
         engine={engine}
       />
     </div>
@@ -653,24 +640,6 @@ const Terrain = memo(function Terrain({
 });
 
 const VOICE_NAMES = { bass: 'Контрабас', strings: 'Струнные', flute: 'Флейта', harp: 'Арфа' };
-function depthRange(x, size) {
-  const { sx, sy, left } = projection(size.width, size.height);
-  const worldX = left + (x * size.width) / sx;
-  const back = (bankY(worldX) + 2) * sy;
-  return [back, size.height - 4 - back];
-}
-
-function placement(x, y, size) {
-  const [back, range] = depthRange(x, size);
-  return { left: x * size.width, top: back + range * y };
-}
-
-function groundPoint(px, py, size) {
-  const x = clamp(px / size.width, 0.012, 0.988);
-  const [back, range] = depthRange(x, size);
-  return { x, y: clamp((py - back) / range) };
-}
-
 function pickLimb(tree, event) {
   const { branches } = getTreeBranches(tree);
   if (!event.detail) return branches[0];
@@ -681,7 +650,11 @@ function pickLimb(tree, event) {
 }
 
 const TreeLayer = memo(function TreeLayer({
+  onTreeSpans,
   trees,
+  drag,
+  onPreview,
+  onFocusTree,
   size,
   tool,
   selectedId,
@@ -693,15 +666,13 @@ const TreeLayer = memo(function TreeLayer({
   const layer = useRef(null);
   const gesture = useRef(null);
   const ignoreClick = useRef(null);
-  const [drag, setDrag] = useState(null);
   const mountedGrove = size.width > 0;
   useLayoutEffect(() => {
     if (!size.width) return;
-    const treeSpans = new Map(
-      trees.map((tree) => [tree.id, (treeSvgHeight(tree.y, size.height) * 0.85) / size.width]),
-    );
-    engine.update({ treeSpans });
-  }, [engine, trees, size]);
+    const treeSpans = new Map(trees.map((tree) => [tree.id, treeSpan(tree.y, size)]));
+    engine.update({ trees, treeSpans });
+    onTreeSpans(treeSpans);
+  }, [engine, trees, size, onTreeSpans]);
   useEffect(() => {
     if (!mountedGrove || !layer.current) return;
     const byId = new Map(trees.map((tree) => [tree.id, tree]));
@@ -723,51 +694,51 @@ const TreeLayer = memo(function TreeLayer({
   }, [engine, trees, mountedGrove]);
   useEffect(() => {
     gesture.current = null;
-    ignoreClick.current = null;
-    setDrag(null);
-  }, [tool]);
+    onPreview(null);
+  }, [tool, trees, size, onPreview]);
   function start(event, tree) {
+    if (event.button !== 0 || !event.isPrimary || gesture.current || tool === 'erase' || tool === 'move') return;
     ignoreClick.current = null;
-    if (event.button !== 0 || !event.isPrimary || tool === 'erase' || tool === 'move') return;
-    const { left, top } = placement(tree.x, tree.y, size);
+    event.currentTarget.focus({ preventScroll: true });
     event.currentTarget.setPointerCapture(event.pointerId);
     gesture.current = {
-      id: tree.id,
+      tree,
       pointer: event.pointerId,
       clientX: event.clientX,
       clientY: event.clientY,
-      left,
-      top,
-      moved: false,
     };
+  }
+  function position(event, g) {
+    return dragTreePosition(g.tree, event.clientX - g.clientX, event.clientY - g.clientY, size);
   }
   function track(event) {
     const g = gesture.current;
     if (!g || event.pointerId !== g.pointer) return;
-    const dx = event.clientX - g.clientX,
-      dy = event.clientY - g.clientY;
-    if (!g.moved && Math.hypot(dx, dy) < 6) return;
-    g.moved = true;
-    setDrag({ id: g.id, ...groundPoint(g.left + dx, g.top + dy, size) });
+    if (!g.preview && Math.max(Math.abs(event.clientX - g.clientX), Math.abs(event.clientY - g.clientY)) < TREE_DRAG_THRESHOLD)
+      return;
+    const next = position(event, g);
+    if (next.x === g.preview?.x && next.y === g.preview?.y) return;
+    g.preview = next;
+    onPreview({ tree: { ...g.tree, ...next }, span: treeSpan(next.y, size) });
   }
   function finish(event, cancelled) {
     const g = gesture.current;
     if (!g || event.pointerId !== g.pointer) return;
     gesture.current = null;
-    if (event.currentTarget.hasPointerCapture(g.pointer))
-      event.currentTarget.releasePointerCapture(g.pointer);
-    if (g.moved) {
-      ignoreClick.current = g.id;
-      if (!cancelled) {
-        const { x, y } = groundPoint(
-          g.left + event.clientX - g.clientX,
-          g.top + event.clientY - g.clientY,
-          size,
-        );
-        onPlaceTree(g.id, x, y);
-      }
-    }
-    setDrag(null);
+    if (!g.preview) return;
+    ignoreClick.current = g.tree.id;
+    onPreview(null);
+    if (cancelled) return;
+    const { x, y } = position(event, g);
+    if (x !== g.tree.x || y !== g.tree.y) onPlaceTree(g.tree.id, x, y);
+  }
+  function shiftTime(event, tree) {
+    if (gesture.current || tool === 'erase' || tool === 'move' || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    if (event.repeat) return;
+    const x = stepTreeX(tree.x, event.key === 'ArrowLeft' ? -1 : 1, event.shiftKey);
+    if (x !== tree.x) onPlaceTree(tree.id, x, tree.y);
   }
   if (!size.width) return null;
   return (
@@ -775,7 +746,8 @@ const TreeLayer = memo(function TreeLayer({
       {[...trees]
         .sort((a, b) => a.y - b.y)
         .map((tree) => {
-          const pos = drag?.id === tree.id ? drag : tree;
+          const moving = drag?.id === tree.id;
+          const pos = moving ? drag : tree;
           const h = treeSvgHeight(pos.y, size.height);
           const style = { ...placement(pos.x, pos.y, size), width: h * 0.85, height: h };
           const erase = tool === 'erase',
@@ -786,11 +758,16 @@ const TreeLayer = memo(function TreeLayer({
               key={tree.id}
               type="button"
               data-tree-id={tree.id}
+              data-moving={moving || undefined}
               className={`terrain-tree ${erase ? 'terrain-erasable' : 'terrain-selectable'}${selected ? ' terrain-selected' : ''}${tree.muted ? ' terrain-muted' : ''}`}
               tabIndex={tool === 'move' ? -1 : 0}
               style={style}
               aria-label={erase ? `Убрать дерево · ${name}` : `Сыграть по дереву · ${name}`}
-              title={erase ? 'Убрать дерево' : name}
+              title={erase ? 'Убрать дерево' : name + '\nПеретащите влево или вправо, чтобы сдвинуть вступление.\n← → одна доля · с Shift — десятая доли'}
+              aria-keyshortcuts={erase || tool === 'move' ? undefined : 'ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight'}
+              onFocus={() => onFocusTree(tree.id)}
+              onBlur={() => onFocusTree(null)}
+              onKeyDown={(event) => shiftTime(event, tree)}
               onPointerDown={(event) => start(event, tree)}
               onPointerMove={track}
               onPointerUp={(event) => finish(event, false)}
@@ -798,7 +775,7 @@ const TreeLayer = memo(function TreeLayer({
               onLostPointerCapture={(event) => finish(event, true)}
               onClick={(event) => {
                 event.stopPropagation();
-                if (ignoreClick.current === tree.id) {
+                if (event.detail && ignoreClick.current === tree.id) {
                   ignoreClick.current = null;
                   return;
                 }
@@ -815,13 +792,21 @@ const TreeLayer = memo(function TreeLayer({
 });
 
 export default function Landscape({
+  onTreeSpans,
   trees,
+  treeDrag,
+  onPreviewTree,
+  onFocusTree,
   frame,
   playing,
   mountainMotion = 0.45,
   mountains = DEFAULT_MOUNTAINS,
+  previewMountains = mountains,
+  drag,
+  onPreviewMountain,
   selectedMountainId,
   onSelectMountain,
+  onMoveMountain,
   onPlant,
   onRemove,
   onInspect,
@@ -868,7 +853,7 @@ export default function Landscape({
     if (keys[event.key]) {
       event.preventDefault();
       const [dx, dy] = keys[event.key];
-      setPointer({ x: clamp(p.x + dx, 0.012, 0.988), y: clamp(p.y + dy) });
+      setPointer({ x: plantingX(p.x + dx), y: clamp(p.y + dy) });
       setKeyboard(true);
     } else if (event.key === 'Enter') {
       event.preventDefault();
@@ -878,7 +863,7 @@ export default function Landscape({
       applyPoint(p);
     }
   }
-  const preview = pointer && place && size.width ? placement(pointer.x, pointer.y, size) : null;
+  const preview = pointer && place && size.width && !treeDrag ? placement(pointer.x, pointer.y, size) : null;
   return (
     <div
       className={`terrain-world terrain-tool-${tool}`}
@@ -902,7 +887,7 @@ export default function Landscape({
       onPointerMove={(event) => {
         if (event.pointerType === 'mouse' && place && !event.buttons) {
           setKeyboard(false);
-          setPointer(event.target.closest('.terrain-peak') ? null : atEvent(event));
+          setPointer(event.target.closest('.terrain-peak, .terrain-selectable') ? null : atEvent(event));
         }
       }}
       onPointerLeave={() => {
@@ -920,14 +905,23 @@ export default function Landscape({
       <Terrain
         size={size}
         bass={playing ? (frame?.bass ?? 0) : 0}
+        ridge={playing ? frame?.ridge : null}
         mountainMotion={mountainMotion}
         mountains={mountains}
+        previewMountains={previewMountains}
+        drag={drag}
+        onPreviewMountain={onPreviewMountain}
         selectedMountainId={selectedMountainId}
         onSelectMountain={onSelectMountain}
+        onMoveMountain={onMoveMountain}
         engine={engine}
       />
       <TreeLayer
+        onTreeSpans={onTreeSpans}
         trees={trees}
+        drag={treeDrag}
+        onPreview={onPreviewTree}
+        onFocusTree={onFocusTree}
         size={size}
         tool={tool}
         selectedId={selectedId}
@@ -943,7 +937,7 @@ export default function Landscape({
           style={{ ...preview, color: VOICE_META[selectedVoice].color }}
         />
       )}
-      {playing && (
+      {(playing || frame?.progress > 0) && (
         <div
           aria-hidden="true"
           className="terrain-playhead"

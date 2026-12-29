@@ -1,13 +1,14 @@
-import { DEFAULT_MOUNTAINS, normalizeMountains } from './mountains.js';
+import { DEFAULT_MOUNTAINS } from './mountains.js';
 import { growthKey } from './crown-snapshot.js';
 import { prepareTree, SHAPES, TREE_RANGES, importModuleOneCrown } from './branches.js';
 import { DEFAULT_BPM, INITIAL_LEVELS, VOICE_META } from './garden.js';
 import { normalizeScore } from './score.js';
 import { DEFAULT_SOUND, isValidSound, normalizeSound } from './sound-settings.js';
 import { isValidTreeMusic } from './tree-music.js';
+import { readArrangement } from './cloud-data.js';
 
 const FORMAT = 'partitura-gor';
-const FILE_VERSION = 4;
+const FILE_VERSION = 7;
 const MAX_FILE_LENGTH = 8 * 1024 * 1024;
 const voices = Object.keys(VOICE_META);
 const unit = (value) => Number.isFinite(value) && value >= 0 && value <= 1;
@@ -76,9 +77,11 @@ function readSnapshot(data) {
     throw new Error('В файле повреждены настройки микшера.');
   }
   if (!isValidSound(data.sound)) throw new Error('В файле повреждены настройки пульта звука.');
+  const arrangement = readArrangement(data, trees, true);
+  if (arrangement.cloudEdits && data.version < 6) throw new Error('Для правок туч нужна версия файла 6.');
   return {
     trees,
-    mountains: normalizeMountains(data.mountains, { strict: true }),
+    ...arrangement,
     sound: normalizeSound(data.sound),
     score: normalizeScore(data.score, { strict: true }),
     bpm: data.bpm,
@@ -131,7 +134,11 @@ function readModuleOne(data) {
 
 export function serializeGrove(garden) {
   const snapshot = readSnapshot({ ...garden, version: FILE_VERSION });
-  return JSON.stringify({ format: FORMAT, version: FILE_VERSION, ...snapshot }, null, 2);
+  const peaks = Object.values(snapshot.mountains);
+  const separateParts = snapshot.trees.some((tree) => tree.music?.branchesOnly) ||
+    peaks.some((peak) => peak.timing || peak.extendedMidi !== undefined);
+  const version = separateParts ? FILE_VERSION : snapshot.cloudEdits ? 6 : peaks.some((p) => p.x !== undefined) ? 5 : 4;
+  return JSON.stringify({ format: FORMAT, version, ...snapshot }, null, 2);
 }
 
 export function parseGrove(text) {

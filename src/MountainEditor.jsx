@@ -1,11 +1,11 @@
 import React from 'react';
-import { MOUNTAINS, MOUNTAIN_MIDI_MIN, MOUNTAIN_MIDI_MAX } from './mountains.js';
-import { NOTE_LIMITS } from './score.js';
+import { MOUNTAIN_MIDI_MIN, MOUNTAIN_MIDI_MAX, peakTime } from './mountains.js';
+import { mountainScore } from './mountain-sound.js';
+import { DEFAULT_BPM, NOTE_LIMITS, TOTAL_BEATS } from './score.js';
 import { pitchName } from './pitch-name.js';
 import { Icon } from './Artwork.jsx';
 import './mountain-editor.css';
 
-const peaksInOrder = [...MOUNTAINS].sort((a, b) => a.x - b.x);
 const pitches = Array.from(
   { length: MOUNTAIN_MIDI_MAX - MOUNTAIN_MIDI_MIN + 1 },
   (_, i) => MOUNTAIN_MIDI_MIN + i,
@@ -13,6 +13,9 @@ const pitches = Array.from(
 
 export function MountainEditor({
   settings,
+  solo,
+  onSolo,
+  bpm = DEFAULT_BPM,
   selectedId,
   onSelect,
   onChange,
@@ -20,25 +23,42 @@ export function MountainEditor({
   blockReason,
   octave,
 }) {
-  const { midi, level, duration } = settings[selectedId];
-  const durationLabel = duration.toLocaleString('ru-RU');
+  const peaksInOrder = React.useMemo(() => mountainScore(settings, { loop: true }), [settings]);
+  const selected = peaksInOrder.get(selectedId);
+  const { level, duration } = settings[selectedId];
+  const { midi } = selected;
+  const seconds = ((selected.end - selected.start) * 60) / bpm;
+  const durationLabel = seconds.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' с';
   const percent = Math.round(level * 100);
   const reason = level === 0 ? 'Громкость этой горы на нуле' : blockReason;
   return (
     <section id="mountain-editor" className="peak-editor" aria-labelledby="peak-heading">
       <div className="peak-heading">
         <h2 id="peak-heading">Бас гор</h2>
-        <p>Выберите вершину на карте или в списке.</p>
+        <button
+          type="button"
+          role="switch"
+          aria-label="Соло гор"
+          aria-checked={solo}
+          title={solo ? 'Вернуть сопровождение' : 'Слушать горы без сопровождения'}
+          onClick={() => onSolo(!solo)}
+          className="peak-solo"
+        >
+          <span aria-hidden="true" /> Соло
+        </button>
+        <p>По горизонтали меняйте время пика, по вертикали — высоту ноты.</p>
       </div>
       <div className="peak-fields">
-        <label htmlFor="peak-choice">Вершина</label>
+        <label htmlFor="peak-choice">
+          Вершина · <span title="Момент наибольшей громкости">{peakTime(selected.beat / TOTAL_BEATS, bpm)}</span>
+        </label>
         <select
           id="peak-choice"
           aria-label="Выбрать гору"
           value={selectedId}
           onChange={(e) => onSelect(e.target.value)}
         >
-          {peaksInOrder.map((peak) => (
+          {[...peaksInOrder.values()].map((peak) => (
             <option key={peak.id} value={peak.id}>
               {peak.name}
             </option>
@@ -53,6 +73,7 @@ export function MountainEditor({
           value={midi}
           onChange={(e) => onChange({ midi: Number(e.target.value) })}
         >
+          {!pitches.includes(midi) && <option value={midi}>{pitchName(midi)}</option>}
           {pitches.map((n) => (
             <option key={n} value={n}>
               {pitchName(n)}
@@ -62,13 +83,13 @@ export function MountainEditor({
         {octave !== 0 && <small>С учётом октавы контрабаса звучит {pitchName(midi + octave * 12)}.</small>}
       </div>
       <div className="peak-fields peak-slider">
-        <label htmlFor="peak-duration">
-          Длина, доли <span aria-hidden="true">{durationLabel}</span>
+        <label htmlFor="peak-duration" title="Чем шире гора, тем дольше звучит бас">
+          Ширина <span aria-hidden="true">{durationLabel}</span>
         </label>
         <input
           id="peak-duration"
           type="range"
-          aria-label="Длительность ноты горы в долях"
+          aria-label="Ширина горы и длительность ноты"
           aria-valuetext={durationLabel}
           min={NOTE_LIMITS.shortest}
           max={NOTE_LIMITS.longest}
@@ -107,4 +128,4 @@ export function MountainEditor({
   );
 }
 
-export const firstMountainId = peaksInOrder[0].id;
+export const firstMountainId = mountainScore().keys().next().value;

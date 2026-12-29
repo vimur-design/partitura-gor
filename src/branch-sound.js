@@ -1,5 +1,6 @@
 import { getTreePhrase, treeSvgHeight } from './tree-phrase.js';
-import { positionAt, TOTAL_BEATS } from './score.js';
+import { branchExpression, TOTAL_BEATS } from './score.js';
+import { branchId, editBranch } from './cloud-parts.js';
 
 const TAU = 2 * Math.PI;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -83,9 +84,10 @@ function branchBuffer(ctx, branch, maxSeconds) {
 
 const plans = new WeakMap();
 
-export function planCrossings(trees, treeSpans, score) {
+export function planCrossings(trees, treeSpans, score, cloudEdits) {
   const cached = plans.get(trees);
-  if (cached && cached.spans === treeSpans && cached.score === score) return cached.events;
+  if (cached && cached.spans === treeSpans && cached.score === score && cached.cloudEdits === cloudEdits)
+    return cached.events;
   const events = [];
   for (const tree of trees) {
     if (tree.muted || tree.music?.level === 0 || !tree.id) continue;
@@ -106,20 +108,31 @@ export function planCrossings(trees, treeSpans, score) {
       const dynamics = step.branch.dynamics;
       if (step.rest || dynamics?.level === 0) continue;
       const beat = (left + ((step.position - first) / (last - first)) * (right - left)) * TOTAL_BEATS;
-      const { sectionIndex } = positionAt(beat);
+      const { level, gate } = branchExpression(beat);
       const accent = stepIndex === 0 ? 1 : 0.87;
       events.push({
         tree,
         branch: step.branch,
         stepIndex,
         beat,
-        velocity: accent * [0.66, 0.76, 0.94, 0.57][sectionIndex] * (dynamics?.level ?? 1),
-        duration: dynamics?.duration ?? clamp(beatsPerNote * 0.77, 0.14, 1.25),
+        velocity: accent * level * (dynamics?.level ?? 1),
+        duration: dynamics?.duration ?? clamp(beatsPerNote * gate, 0.14, 1.25),
         melody: true,
       });
     }
   }
   events.sort((a, b) => a.beat - b.beat);
+  balanceHits(events.filter((hit) => !hit.tree.music?.branchesOnly));
+  balanceHits(events.filter((hit) => hit.tree.music?.branchesOnly));
+  const result = cloudEdits ? events.flatMap((hit) => {
+    const change = cloudEdits[branchId(hit)];
+    return change === null ? [] : change ? editBranch(hit, change) : hit;
+  }).sort((a, b) => a.beat - b.beat) : events;
+  plans.set(trees, { spans: treeSpans, score, events: result, cloudEdits });
+  return result;
+}
+
+function balanceHits(events) {
   let nearStart = 0,
     nearEnd = 0,
     previousCell = -1;
@@ -144,14 +157,12 @@ export function planCrossings(trees, treeSpans, score) {
     if (hit.resonate) lastResonance.set(hit.tree.voice, hit.beat);
     hit.maxResonanceSeconds = crowded ? 0.6 : 6;
   }
-  plans.set(trees, { spans: treeSpans, score, events });
-  return events;
 }
 
-export function branchCrossings(trees, from, to, treeSpans, score) {
+export function branchCrossings(trees, from, to, treeSpans, score, cloudEdits) {
   const hits = [];
   if (to <= from) return hits;
-  const events = planCrossings(trees, treeSpans, score);
+  const events = planCrossings(trees, treeSpans, score, cloudEdits);
   for (let lap = Math.floor(from / TOTAL_BEATS); lap < Math.ceil(to / TOTAL_BEATS); lap++) {
     const start = lap * TOTAL_BEATS;
     for (const event of events) {
@@ -178,6 +189,7 @@ export function playBranch(ctx, output, tree, branch, when, velocity, onEnded, m
   source.connect(gain).connect(pan).connect(output);
   const note = {
     time: when,
+    end: when + Math.min(source.buffer.duration, gateSeconds ?? Infinity),
     tree,
     branch,
     stop(now) {

@@ -6,12 +6,14 @@ import {
   VOICE_ROUTES,
 } from './sound-settings.js';
 import { branchCrossings, planCrossings, playBranch } from './branch-sound.js';
+import { branchId, orchestraAt } from './cloud-parts.js';
 import { getTreePhrase } from './tree-phrase.js';
+import { pitchClass } from './pitch-name.js';
 import { DEFAULT_MOUNTAINS, MOUNTAINS, normalizeMountains } from './mountains.js';
+import { mountainScore, mountainCurve, mountainGain, ridgeAt } from './mountain-sound.js';
 import {
   chordAtProgress,
   DEFAULT_BPM,
-  notesAt,
   positionAt,
   SECTIONS,
   TOTAL_BARS,
@@ -56,26 +58,23 @@ const levelOf = (levels, id) => (Number.isFinite(levels?.[id]) ? clamp(levels[id
 const bpmOf = (bpm) => (Number.isFinite(bpm) ? clamp(bpm, 36, 200) : DEFAULT_BPM);
 const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 
-const mountainScore = MOUNTAINS.map(({ id, progress }) => ({
-  id,
-  beat: progress * TOTAL_BEATS,
-  pan: (progress - 0.5) * 0.24,
-})).sort((a, b) => a.beat - b.beat);
-const mountainsById = new Map(mountainScore.map((peak) => [peak.id, peak]));
-
-function* mountainCrossings(from, to) {
-  for (let lap = Math.floor(from / TOTAL_BEATS); lap < Math.ceil(to / TOTAL_BEATS); lap++) {
+function* mountainCrossings(peaks, from, to, finalPeaks) {
+  for (let lap = Math.max(0, Math.floor(from / TOTAL_BEATS) - 1); lap < Math.ceil(to / TOTAL_BEATS); lap++) {
     const start = lap * TOTAL_BEATS;
-    for (const peak of mountainScore) {
-      const beat = start + peak.beat;
-      if (beat >= to) break;
-      if (beat >= from) yield { peak, beat, lap };
+    const score = finalPeaks && start + TOTAL_BEATS >= to ? finalPeaks : peaks;
+    for (const peak of score.values()) {
+      if (start + peak.start >= to) break;
+      if (start + peak.end > from) {
+        const first = Math.max(peak.start, from - start);
+        yield { peak, first, beat: start + first, lap };
+      }
     }
   }
 }
 
-function mountainNote(peak, { midi, duration }) {
-  return { voice: 'bass', midi, duration, velocity: 0.82, brightness: 0.76, pan: peak.pan };
+function mountainNote(peak, first, phaseOrigin) {
+  const { midi, pan, velocity, brightness } = peak;
+  return { voice: 'bass', midi, duration: peak.end - first, velocity, brightness, pan, peak, first, phaseOrigin };
 }
 
 function audibleMountain(sound, levels, settings) {
@@ -85,6 +84,12 @@ function audibleMountain(sound, levels, settings) {
     sound.layers.master > 0 &&
     levelOf(levels, 'bass') > 0
   );
+}
+
+function audibleVoice(sound, levels, voice, route) {
+  const layer = route === 'preview' ? 'preview' : voice === 'bass' ? 'bass' : 'orchestra';
+  return sound.layers.master > 0 && sound.layers[layer] > 0 &&
+    sound.routes[voice][route] > 0 && levelOf(levels, voice) > 0;
 }
 
 function sameCrown(current, previous) {
@@ -194,20 +199,38 @@ function makeMixer(ctx, levels, sound, mountains) {
 function soundNote(ctx, output, event, time, secondsPerBeat, patch, onEnded) {
   const spec = TIMBRES[event.voice];
   const duration = event.duration * secondsPerBeat;
-  const naturalAttack = DEFAULT_SOUND.voices[event.voice].attack;
-  const attackTime = (Math.min(naturalAttack, duration * 0.45) * patch.attack) / naturalAttack;
-  const attack = Math.min(attackTime, duration);
-  const end = time + duration + patch.release;
-  const peak = Math.max(0.0001, (event.velocity * spec.level * attack) / attackTime);
+  const end = time + duration + (event.peak ? 0 : patch.release);
+  const amplitude = event.velocity * spec.level;
   const envelope = ctx.createGain();
+  envelope.gain.value = 0;
   envelope.gain.setValueAtTime(0, time);
-  envelope.gain.linearRampToValueAtTime(peak, time + attack);
-  if (attack < duration)
-    envelope.gain.exponentialRampToValueAtTime(
-      peak * (event.voice === 'harp' ? 0.095 : 0.78),
-      time + duration,
-    );
-  envelope.gain.exponentialRampToValueAtTime(0.00001, end);
+  if (event.peak) {
+    const { peak, first } = event;
+    const fadeIn = first > peak.start ? 0.018 : 0;
+    let resumed = !fadeIn;
+    for (const [beat, gain] of mountainCurve(peak, patch, first)) {
+      const elapsed = (beat - first) * secondsPerBeat;
+      if (!resumed && elapsed >= fadeIn) {
+        const level = mountainGain(peak, first + fadeIn / secondsPerBeat, patch);
+        envelope.gain.linearRampToValueAtTime(amplitude * level, time + fadeIn);
+        resumed = true;
+      }
+      const fade = fadeIn ? Math.min(1, elapsed / fadeIn) : 1;
+      envelope.gain.linearRampToValueAtTime(amplitude * gain * fade, time + elapsed);
+    }
+  } else {
+    const naturalAttack = DEFAULT_SOUND.voices[event.voice].attack;
+    const attackTime = (Math.min(naturalAttack, duration * 0.45) * patch.attack) / naturalAttack;
+    const attack = Math.min(attackTime, duration);
+    const peak = Math.max(0.0001, (amplitude * attack) / attackTime);
+    envelope.gain.linearRampToValueAtTime(peak, time + attack);
+    if (attack < duration)
+      envelope.gain.exponentialRampToValueAtTime(
+        peak * (event.voice === 'harp' ? 0.095 : 0.78),
+        time + duration,
+      );
+    envelope.gain.exponentialRampToValueAtTime(0.00001, end);
+  }
   const filter = ctx.createBiquadFilter();
   filter.Q.value = 0.6;
   const cutoff = Math.min(ctx.sampleRate / 2, patch.cutoff * (0.66 + 0.64 * event.brightness));
@@ -251,8 +274,14 @@ function soundNote(ctx, output, event, time, secondsPerBeat, patch, onEnded) {
     oscillator.connect(blend).connect(filter);
     sources.push(oscillator);
   }
+  let start = time;
+  if (event.phaseOrigin !== undefined) {
+    const frequency = hz(event.midi + 12 * patch.octave);
+    const cycles = Math.floor((time - event.phaseOrigin) * frequency);
+    start = Math.max(ctx.currentTime, event.phaseOrigin + cycles / frequency);
+  }
   for (const source of sources) {
-    source.start(time);
+    source.start(start);
     source.stop(end + 0.015);
   }
   function tunePartials(settings, now, changePitch) {
@@ -264,6 +293,8 @@ function soundNote(ctx, output, event, time, secondsPerBeat, patch, onEnded) {
   }
   const note = {
     time,
+    end,
+    get midi() { return event.midi; },
     setMidi(midi, settings, now) {
       event.midi = midi;
       tunePartials(settings, now, true);
@@ -374,6 +405,7 @@ export async function renderScore(
     levels,
     treeSpans,
     score,
+    cloudEdits,
     sound: requestedSound,
     mountains: requestedMountains,
     muted,
@@ -387,14 +419,8 @@ export async function renderScore(
   const secondsPerBeat = 60 / bpmOf(bpm);
   for (let step = 0; step / 2 < beats; step++) {
     const when = 0.01 + (step / 2) * secondsPerBeat;
-    for (const event of notesAt(step, trees, score)) {
-      const layer = event.voice === 'bass' ? 'bass' : 'orchestra';
-      if (
-        sound.layers.master > 0 &&
-        sound.layers[layer] > 0 &&
-        sound.routes[event.voice].score > 0 &&
-        levelOf(levels, event.voice) > 0
-      )
+    for (const event of orchestraAt(step, trees, score, cloudEdits)) {
+      if (audibleVoice(sound, levels, event.voice, 'score'))
         soundNote(
           ctx,
           mixer.routes[event.voice].score,
@@ -405,7 +431,7 @@ export async function renderScore(
         );
     }
   }
-  for (const hit of branchCrossings(trees, 0, beats, treeSpans, score)) {
+  for (const hit of branchCrossings(trees, 0, beats, treeSpans, score, cloudEdits)) {
     if (audibleTree(sound, levels, hit.tree, 'arpeggio')) {
       soundTreeNote(
         ctx,
@@ -421,13 +447,15 @@ export async function renderScore(
       );
     }
   }
-  for (const { peak, beat } of mountainCrossings(0, beats)) {
+  const finalPeaks = mountainScore(mountains);
+  const repeating = beats > TOTAL_BEATS ? mountainScore(mountains, { loop: true }) : finalPeaks;
+  for (const { peak, beat, first } of mountainCrossings(repeating, 0, beats, finalPeaks)) {
     const settings = mountains[peak.id];
     if (audibleMountain(sound, levels, settings))
       soundNote(
         ctx,
         mixer.mountainInputs[peak.id],
-        mountainNote(peak, settings),
+        mountainNote(peak, first, 0.01),
         0.01 + beat * secondsPerBeat,
         secondsPerBeat,
         sound.voices.bass,
@@ -443,14 +471,19 @@ export class LandscapeAudio {
     this.levels = {};
     this.sound = DEFAULT_SOUND;
     this.mountains = DEFAULT_MOUNTAINS;
+    this.peaks = mountainScore(this.mountains, { loop: true });
     this.mountainListeners = new Set();
-    this.mountainThroughBeat = 0;
     this.playedMountains = new Map();
     this.anchorBeat = 0;
     this.anchorTime = 0;
     this.playing = false;
     this.version = 0;
     this.notes = new Set();
+    this.pitchListeners = new Set();
+    this.pitchFrame = null;
+    this.lastPitches = [];
+    this.soundingEvents = [];
+    this.onsets = Array(12).fill(-1);
     this.strikeListeners = new Set();
     this.branchThroughBeat = 0;
     this.playedSteps = new Map();
@@ -475,7 +508,10 @@ export class LandscapeAudio {
     return this.anchorBeat + (Math.max(0, this.ctx.currentTime - this.anchorTime) * this.bpm) / 60;
   }
 
-  update({ bpm, trees, levels, treeSpans, score, sound, mountains, onFrame } = {}) {
+  update({ bpm, trees, levels, treeSpans, score, sound, mountains, cloudEdits = this.cloudEdits, onFrame } = {}) {
+    const previousEdits = this.cloudEdits;
+    const changedClouds = cloudEdits !== previousEdits;
+    this.cloudEdits = cloudEdits;
     if (onFrame) this.onFrame = onFrame;
     if (sound !== undefined && sound !== this.soundInput) {
       const previous = this.sound;
@@ -503,59 +539,74 @@ export class LandscapeAudio {
       }
     }
     if (mountains !== undefined && mountains !== this.mountainsInput) {
-      this.mountainsInput = mountains;
       const previous = this.mountains;
+      this.mountainsInput = mountains;
       this.mountains = normalizeMountains(mountains);
+      const previousPeaks = this.peaks;
+      this.peaks = mountainScore(this.mountains, { loop: true });
       if (this.mixer) {
         const now = this.ctx.currentTime;
+        const moved = new Set();
         for (const { id } of MOUNTAINS) {
           if (previous[id].level !== this.mountains[id].level)
             smooth(this.mixer.mountainInputs[id].gain, this.mountains[id].level, now);
+          const before = previousPeaks.get(id);
+          const after = this.peaks.get(id);
+          if (before === after) continue;
+          if (!before || !after || before.beat !== after.beat || before.y !== after.y || before.width !== after.width ||
+              before.start !== after.start || before.end !== after.end ||
+              before.fadeIn !== after.fadeIn || before.fadeOut !== after.fadeOut) {
+            moved.add(id);
+            this.playedMountains.delete(id);
+          }
         }
-        const queued = [];
         this.cutNotes((note) => {
           if (!note.mountainId) return false;
-          const before = previous[note.mountainId];
-          const after = this.mountains[note.mountainId];
-          if (note.time > now && before.duration !== after.duration) {
-            queued.push(note);
-            return true;
-          }
-          if (before.midi !== after.midi) note.setMidi?.(after.midi, this.sound.voices.bass, now);
+          if (moved.has(note.mountainId)) return true;
+          const before = previousPeaks.get(note.mountainId);
+          const after = this.peaks.get(note.mountainId);
+          if (after && before?.midi !== after.midi) note.setMidi?.(after.midi, this.sound.voices.bass, now);
           return false;
         });
-        for (const note of queued)
-          this.triggerMountain(mountainsById.get(note.mountainId), note.time, note.manual);
       }
     }
-    const changedScore = score !== undefined && score !== this.score;
-    if (changedScore) this.score = score;
+    const recompose = changedClouds ||
+      (score !== undefined && score !== this.score) || (trees !== undefined && trees !== this.trees);
+    if (score !== undefined) this.score = score;
     const resized = treeSpans !== undefined && treeSpans !== this.treeSpans;
     if (resized) this.treeSpans = treeSpans;
-    if ((trees && trees !== this.trees) || resized || changedScore) {
+    if (recompose || resized) {
       if (trees) this.trees = trees;
-      planCrossings(this.trees, this.treeSpans, this.score);
+      planCrossings(this.trees, this.treeSpans, this.score, cloudEdits);
       const active = new Map(this.trees.filter((tree) => !tree.muted).map((tree) => [tree.id, tree]));
-      const activeVoices = new Set([...active.values()].map((tree) => tree.voice));
-      if (active.size) activeVoices.add('bass');
+      const activeVoices = new Set([...active.values()].filter((tree) => !tree.music?.branchesOnly).map((tree) => tree.voice));
+      if (activeVoices.size) activeVoices.add('bass');
       const now = this.ctx?.currentTime ?? 0;
       let firstQueuedStep = Infinity;
       this.cutNotes((note) => {
         if (note.mountainId) return false;
-        if (changedScore && !note.manual && note.time > now) {
+        if (recompose && !note.manual && note.time > now) {
           if (note.scoreStep !== undefined) firstQueuedStep = Math.min(firstQueuedStep, note.scoreStep);
           return true;
         }
+        if (changedClouds && note.cloudId && previousEdits?.[note.cloudId] !== cloudEdits?.[note.cloudId])
+          return true;
         if (!note.tree) return !note.explicit && !note.manual && !activeVoices.has(note.voice);
         const current = active.get(note.tree.id);
         return !sameCrown(current, note.tree) || (note.time > this.ctx.currentTime && !note.manual);
       });
       this.branchThroughBeat = this.beat;
-      if (changedScore && this.playing) {
+      if (recompose && this.playing) {
         const next = now < this.anchorTime ? Math.ceil(this.anchorBeat * 2) : Math.floor(this.beat * 2) + 1;
         this.nextStep = Math.min(firstQueuedStep, next);
       }
       this.forgetQueuedSteps(active);
+      if (changedClouds) {
+        for (const key of this.playedSteps.keys()) {
+          const id = 't:' + key;
+          if (previousEdits?.[id] !== cloudEdits?.[id]) this.playedSteps.delete(key);
+        }
+      }
     }
     if (levels) {
       const previousLevels = this.levels;
@@ -574,10 +625,10 @@ export class LandscapeAudio {
         const now = this.ctx.currentTime;
         this.anchorBeat = this.beat;
         this.anchorTime = now;
-        this.cutNotes((note) => note.time > now);
+        this.cutNotes((note) => !note.manual && (note.mountainId || note.time > now));
         this.nextStep = Math.ceil((this.anchorBeat + 0.00001) * 2);
         this.branchThroughBeat = this.anchorBeat;
-        this.mountainThroughBeat = this.anchorBeat;
+        this.playedMountains.clear();
         this.forgetQueuedSteps();
       }
       this.bpm = bpmOf(bpm);
@@ -599,7 +650,7 @@ export class LandscapeAudio {
     this.anchorTime = this.ctx.currentTime + 0.025;
     this.nextStep = Math.ceil(this.anchorBeat * 2);
     this.branchThroughBeat = this.anchorBeat;
-    this.mountainThroughBeat = this.anchorBeat;
+    this.playedMountains.clear();
     smooth(this.mixer.master.gain, 1, this.ctx.currentTime, 0.008);
     this.tick();
   }
@@ -612,7 +663,7 @@ export class LandscapeAudio {
     this.nextStep = Math.max(this.nextStep, Math.ceil((beat - 0.04) * 2));
     let when = this.anchorTime + (this.nextStep / 2 - this.anchorBeat) * secondsPerBeat;
     while (when <= now + 0.11) {
-      for (const event of notesAt(this.nextStep, this.trees, this.score)) {
+      for (const event of orchestraAt(this.nextStep, this.trees, this.score, this.cloudEdits)) {
         this.trigger(event, Math.max(now + 0.002, when), secondsPerBeat, 'score', this.nextStep);
       }
       this.nextStep++;
@@ -620,25 +671,21 @@ export class LandscapeAudio {
     }
     const from = Math.max(this.branchThroughBeat, beat - 0.04);
     const to = this.anchorBeat + (now + 0.11 - this.anchorTime) / secondsPerBeat;
-    for (const hit of branchCrossings(this.trees, from, to, this.treeSpans, this.score)) {
+    for (const hit of branchCrossings(this.trees, from, to, this.treeSpans, this.score, this.cloudEdits)) {
       if (!audibleTree(this.sound, this.levels, hit.tree, 'arpeggio')) continue;
       const key = `${hit.tree.id}:${hit.stepIndex}`;
       if (this.playedSteps.get(key)?.lap === hit.lap) continue;
       const when = Math.max(now + 0.002, this.anchorTime + (hit.beat - this.anchorBeat) * secondsPerBeat);
       this.triggerBranch(hit.tree, hit.branch, when, hit.velocity, false, hit);
-      this.playedSteps.set(key, { treeId: hit.tree.id, lap: hit.lap, when });
+      this.playedSteps.set(key, { treeId: hit.tree.id, x: hit.tree.x, lap: hit.lap, when });
     }
     this.branchThroughBeat = to;
-    for (const { peak, beat: hitBeat, lap } of mountainCrossings(
-      Math.max(this.mountainThroughBeat, beat - 0.04),
-      to,
-    )) {
-      if (this.playedMountains.get(peak.id)?.lap === lap) continue;
+    for (const { peak, first, beat: hitBeat, lap } of mountainCrossings(this.peaks, beat, to)) {
+      if (this.playedMountains.get(peak.id) === lap) continue;
       const when = Math.max(now + 0.002, this.anchorTime + (hitBeat - this.anchorBeat) * secondsPerBeat);
-      this.triggerMountain(peak, when);
-      this.playedMountains.set(peak.id, { lap, when });
+      this.triggerMountain(peak, when, false, first);
+      this.playedMountains.set(peak.id, lap);
     }
-    this.mountainThroughBeat = to;
     this.mixer.analyser.getFloatTimeDomainData(this.bassBuffer);
     let sum = 0;
     for (const sample of this.bassBuffer) sum += sample * sample;
@@ -649,14 +696,7 @@ export class LandscapeAudio {
   }
 
   trigger(event, when, secondsPerBeat, route = 'score', scoreStep) {
-    const layer = route === 'preview' ? 'preview' : event.voice === 'bass' ? 'bass' : 'orchestra';
-    if (
-      this.sound.layers.master === 0 ||
-      this.sound.layers[layer] === 0 ||
-      this.sound.routes[event.voice][route] === 0 ||
-      levelOf(this.levels, event.voice) === 0
-    )
-      return false;
+    if (!audibleVoice(this.sound, this.levels, event.voice, route)) return false;
     const output = this.mixer.routes[event.voice][route];
     const note = soundNote(
       this.ctx,
@@ -671,8 +711,78 @@ export class LandscapeAudio {
     note.manual = route === 'preview';
     note.explicit = event.explicit;
     note.scoreStep = scoreStep;
-    this.notes.add(note);
+    note.cloudId = event.cloudId;
+    note.beat = (scoreStep !== undefined ? scoreStep / 2 : event.previewBeat ?? this.beat) % TOTAL_BEATS;
+    this.trackNote(note);
     return true;
+  }
+
+  soundingPitches(onsets, events) {
+    const { ctx, sound, levels } = this;
+    if (!ctx || ctx.state !== 'running' || !sound.layers.master) return [];
+    const now = ctx.currentTime;
+    const pitches = new Set();
+    for (const note of this.notes) {
+      if (!(note.time <= now && now < note.end)) continue;
+      const voice = note.tree?.voice ?? note.voice;
+      if (note.mountainId) continue;
+      if (note.tree) {
+        if (!audibleTree(sound, levels, note.tree, note.manual ? 'manual' : 'arpeggio')) continue;
+        if (!sound.layers[note.branch ? 'wood' : 'tone']) continue;
+      } else if (!audibleVoice(sound, levels, voice, note.manual ? 'preview' : 'score')) continue;
+      const midi = note.branch
+        ? Math.round(69 + 12 * Math.log2(note.branch.frequency / 440))
+        : note.midi + sound.voices[voice].octave * 12;
+      pitches.add(midi);
+      if (events) events.push({ midi, beat: note.beat, time: note.time });
+      if (onsets) {
+        const key = pitchClass(midi);
+        onsets[key] = Math.max(onsets[key], note.time);
+      }
+    }
+    return [...pitches].sort((a, b) => a - b);
+  }
+
+  trackNote(note) {
+    this.notes.add(note);
+    this.watchPitches();
+  }
+
+  watchPitches() {
+    if (this.pitchFrame !== null || !this.pitchListeners.size) return;
+    this.pitchFrame = requestAnimationFrame(() => {
+      this.pitchFrame = null;
+      const onsets = this.onsets.slice();
+      const events = [];
+      const next = this.soundingPitches(onsets, events);
+      if (events.length !== this.soundingEvents.length || events.some(({ midi, beat, time }, i) => {
+        const old = this.soundingEvents[i];
+        return old.midi !== midi || old.beat !== beat || old.time !== time;
+      })) {
+        this.lastPitches = next;
+        this.onsets = onsets;
+        this.soundingEvents = events;
+        for (const listener of this.pitchListeners) listener({ pitches: next, onsets, events });
+      }
+      if (this.notes.size) this.watchPitches();
+    });
+  }
+
+  subscribePitches(listener) {
+    if (!this.pitchListeners.size) {
+      this.soundingEvents = [];
+      this.lastPitches = this.soundingPitches(this.onsets, this.soundingEvents);
+    }
+    this.pitchListeners.add(listener);
+    listener({ pitches: this.lastPitches, onsets: this.onsets, events: this.soundingEvents });
+    if (this.notes.size) this.watchPitches();
+    return () => {
+      this.pitchListeners.delete(listener);
+      if (!this.pitchListeners.size && this.pitchFrame !== null) {
+        cancelAnimationFrame(this.pitchFrame);
+        this.pitchFrame = null;
+      }
+    };
   }
 
   subscribeMountainHits(listener) {
@@ -680,22 +790,25 @@ export class LandscapeAudio {
     return () => this.mountainListeners.delete(listener);
   }
 
-  triggerMountain(peak, when, manual = false) {
+  triggerMountain(peak, when, manual = false, first = peak.start) {
     const { id } = peak;
+    const secondsPerBeat = manual ? Math.min(0.23, 2.5 / (peak.end - peak.start)) : 60 / this.bpm;
     const note = soundNote(
       this.ctx,
       this.mixer.mountainInputs[id],
-      mountainNote(peak, this.mountains[id]),
+      mountainNote(peak, first, manual ? undefined : this.anchorTime),
       when,
-      60 / this.bpm,
+      secondsPerBeat,
       this.sound.voices.bass,
       (ended) => this.notes.delete(ended),
     );
     note.voice = 'bass';
     note.mountainId = id;
+    note.beat = peak.start;
     note.manual = manual;
-    this.notes.add(note);
-    if (this.mountainListeners.size) {
+    this.trackNote(note);
+    if (this.mountainListeners.size && first <= peak.beat) {
+      const crest = when + (peak.beat - first) * secondsPerBeat;
       note.noticeTimer = setTimeout(
         () => {
           const settings = this.mountains[id];
@@ -703,20 +816,19 @@ export class LandscapeAudio {
           for (const listener of this.mountainListeners)
             listener({
               id,
-              midi: settings.midi,
-              soundingMidi: settings.midi + this.sound.voices.bass.octave * 12,
+              midi: note.midi,
+              soundingMidi: note.midi + this.sound.voices.bass.octave * 12,
               level: settings.level,
               manual,
             });
         },
-        Math.max(0, when - this.ctx.currentTime) * 1000,
+        Math.max(0, crest - this.ctx.currentTime) * 1000,
       );
     }
   }
 
   async auditionMountain(id) {
-    const peak = mountainsById.get(id);
-    if (!peak || !audibleMountain(this.sound, this.levels, this.mountains[id])) return false;
+    if (!audibleMountain(this.sound, this.levels, this.mountains[id])) return false;
     const version = this.version;
     if (
       !(await this.prepare()) ||
@@ -726,7 +838,8 @@ export class LandscapeAudio {
       return false;
     const now = this.ctx.currentTime;
     if (!this.playing) smooth(this.mixer.master.gain, 1, now, 0.008);
-    this.triggerMountain(peak, now + 0.008, true);
+    this.cutNotes((note) => note.manual && note.mountainId);
+    this.triggerMountain(this.peaks.get(id), now + 0.008, true);
     return true;
   }
 
@@ -752,7 +865,9 @@ export class LandscapeAudio {
     );
     for (const source of sources) {
       source.manual = manual;
-      this.notes.add(source);
+      source.cloudId = step ? branchId(step) : undefined;
+      source.beat = step?.beat !== undefined ? step.beat % TOTAL_BEATS : tree.x * TOTAL_BEATS;
+      this.trackNote(source);
     }
     if (!this.strikeListeners.size) return;
     const notice = { tree, time: when, manual };
@@ -789,13 +904,8 @@ export class LandscapeAudio {
 
   forgetQueuedSteps(active) {
     const now = this.ctx?.currentTime ?? 0;
-    if (!active) {
-      for (const [id, hit] of this.playedMountains) {
-        if (hit.when > now) this.playedMountains.delete(id);
-      }
-    }
     for (const [key, hit] of this.playedSteps) {
-      if (hit.when > now || (active && !active.has(hit.treeId))) this.playedSteps.delete(key);
+      if (hit.when > now || (active && active.get(hit.treeId)?.x !== hit.x)) this.playedSteps.delete(key);
     }
   }
 
@@ -809,7 +919,12 @@ export class LandscapeAudio {
   }
 
   sendFrame() {
-    this.onFrame?.({ ...positionAt(this.beat), bass: this.bass });
+    if (!this.onFrame) return;
+    const beat = this.beat;
+    const position = positionAt(beat);
+    const ridge = this.playing && this.sound.layers.mountains && this.sound.layers.master && levelOf(this.levels, 'bass')
+      ? ridgeAt(this.peaks, beat, this.sound.voices.bass) : null;
+    this.onFrame({ ...position, bass: this.bass, ridge });
   }
 
   pause() {
@@ -848,11 +963,11 @@ export class LandscapeAudio {
     else this.sendFrame();
   }
 
-  async audition(voice, y = 0.5, x = 0) {
+  async audition(voice, y = 0.5, x) {
     if (!Object.hasOwn(TIMBRES, voice)) return false;
-    const preview = this.sound.previews[voice];
+    const preview = { ...this.sound.previews[voice], beat: x === undefined ? undefined : x * TOTAL_BEATS };
     if (preview.midi !== null) return this.auditionNote(voice, preview.midi, preview);
-    const { pitchClasses } = chordAtProgress(x, this.score);
+    const { pitchClasses } = chordAtProgress(x ?? 0, this.score);
     const degrees = pitchClasses.map((pc) => (pc - pitchClasses[0] + 12) % 12);
     const triad = [...degrees, 12, 12 + degrees[1]];
     const base = { bass: 36, strings: 48, flute: 72, harp: 60 }[voice] + pitchClasses[0];
@@ -863,7 +978,7 @@ export class LandscapeAudio {
   async auditionNote(
     voice,
     midi,
-    { duration = DEFAULT_PREVIEW.duration, velocity = DEFAULT_PREVIEW.velocity } = {},
+    { duration = DEFAULT_PREVIEW.duration, velocity = DEFAULT_PREVIEW.velocity, beat, cloudId } = {},
   ) {
     const version = this.version;
     if (
@@ -875,18 +990,12 @@ export class LandscapeAudio {
       velocity <= 0
     )
       return false;
-    if (
-      this.sound.layers.master === 0 ||
-      this.sound.layers.preview === 0 ||
-      this.sound.routes[voice].preview === 0 ||
-      levelOf(this.levels, voice) === 0
-    )
-      return false;
+    if (!audibleVoice(this.sound, this.levels, voice, 'preview')) return false;
     if (!(await this.prepare()) || this.version !== version) return false;
     const now = this.ctx.currentTime;
     if (!this.playing) smooth(this.mixer.master.gain, 1, now, 0.008);
     return this.trigger(
-      { voice, midi, velocity: Math.min(1, velocity), pan: 0, duration, brightness: 0.76 },
+      { voice, midi, velocity: Math.min(1, velocity), pan: 0, duration, brightness: 0.76, previewBeat: beat, cloudId },
       now + 0.008,
       60 / this.bpm,
       'preview',
@@ -904,6 +1013,9 @@ export class LandscapeAudio {
 
   dispose() {
     this.onFrame = null;
+    this.pitchListeners.clear();
+    if (this.pitchFrame !== null) cancelAnimationFrame(this.pitchFrame);
+    this.pitchFrame = null;
     this.strikeListeners.clear();
     this.mountainListeners.clear();
     this.disposed = true;

@@ -35,6 +35,8 @@ export function isValidTreeMusic(music) {
     record(music) &&
     Object.entries(music).every(([key, value]) => {
       switch (key) {
+        case 'branchesOnly':
+          return typeof value === 'boolean';
         case 'level':
           return validLevel(value);
         case 'decay':
@@ -61,6 +63,7 @@ export function isValidTreeMusic(music) {
 export function normalizeTreeMusic(music) {
   if (!music || !isValidTreeMusic(music)) return undefined;
   const result = {};
+  if (music.branchesOnly) result.branchesOnly = true;
   if (music.level !== undefined && music.level !== 1) result.level = music.level;
   if (music.decay !== undefined && music.decay !== 1) result.decay = music.decay;
   if (music.chord) result.chord = music.chord;

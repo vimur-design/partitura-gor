@@ -378,6 +378,17 @@ function TreeMusic({
             </select>
           </label>
           <label>
+            <span>Партия дерева</span>
+            <select
+              aria-label="Партия дерева"
+              value={music.branchesOnly ? 'branches' : 'ensemble'}
+              onChange={(event) => setMusic('branchesOnly', event.target.value === 'branches' || undefined)}
+            >
+              <option value="ensemble">Ветви и оркестр</option>
+              <option value="branches">Только ветви</option>
+            </select>
+          </label>
+          <label>
             <span>Громкость дерева</span>
             <span className="tree-level">
               <input

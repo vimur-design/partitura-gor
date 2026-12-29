@@ -1,6 +1,8 @@
 import React from 'react';
 
 const symbols = {
+  shuffle: <path d="M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2c2.3 0 4-1.8 5.5-4M13.5 10C15 7.7 16.4 6 18 6h3m-3-3 3 3-3 3" />,
+  ridge: <path d="m2 19 6-11 4 7M10 12l5-9 8 16H2m10-10 3 1 2-2" />,
   play: <path d="m8 4 12 8-12 8z" fill="currentColor" stroke="none" />,
   pause: (
     <>
