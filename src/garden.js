@@ -1,5 +1,6 @@
-import { DEFAULT_MOUNTAINS, normalizeMountains } from './mountains.js';
+import { DEFAULT_MOUNTAINS } from './mountains.js';
 import { prepareTree } from './branches.js';
+import { readArrangement } from './cloud-data.js';
 
 import { DEFAULT_BPM, normalizeScore } from './score.js';
 import { DEFAULT_SOUND, normalizeSound } from './sound-settings.js';
@@ -39,8 +40,8 @@ export const INITIAL_TREES = originalGrove.map(([voice, x, y], index) =>
 export const INITIAL_LEVELS = { bass: 0.78, strings: 0.68, flute: 0.58, harp: 0.64 };
 export const STORE_KEY = 'vimuzyka:partitura-gor:1';
 const unit = (value) => Number.isFinite(value) && value >= 0 && value <= 1;
-export function readGarden() {
-  const fresh = {
+export function readGarden(initialGarden) {
+  const fresh = initialGarden ?? {
     trees: INITIAL_TREES,
     mountains: DEFAULT_MOUNTAINS,
     levels: INITIAL_LEVELS,
@@ -84,10 +85,10 @@ export function readGarden() {
         : DEFAULT_BPM;
     return {
       trees,
+      ...readArrangement(saved, trees),
       levels,
       bpm,
       muted,
-      mountains: normalizeMountains(saved.mountains),
       sound: normalizeSound(saved.sound),
       score: normalizeScore(saved.score),
     };

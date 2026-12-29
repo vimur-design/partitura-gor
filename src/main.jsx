@@ -1,8 +1,14 @@
 import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LandscapeAudio } from './audio.js';
-import { DEFAULT_BPM, TOTAL_BARS, TOTAL_BEATS, SECTIONS, VOICES } from './score.js';
+import { DEFAULT_BPM, scoreTime, TOTAL_BARS, TOTAL_BEATS, VOICES } from './score.js';
+import { planCrossings } from './branch-sound.js';
+import { getTreePhrase } from './tree-phrase.js';
 import Landscape from './Landscape.jsx';
+import CloudKeyboard from './CloudKeyboard.jsx';
+import { cloudScore } from './cloud-score.js';
+import CycleMap from './CycleMap.jsx';
+import { generateLandscape } from './generate-landscape.js';
 import { Icon, Rings, TreeSpecimen } from './Artwork.jsx';
 import { readGarden, SCORE_VERSION, STORE_KEY, VOICE_META } from './garden.js';
 import { prepareTree, regrowTree } from './branches.js';
@@ -11,6 +17,9 @@ import TreeInspector from './TreeInspector.jsx';
 import GroveFiles from './GroveFiles.jsx';
 import SoundConsole from './SoundConsole.jsx';
 import { MountainEditor, firstMountainId } from './MountainEditor.jsx';
+import { moveSummit, MOUNTAIN_WIDTH, updateMountain } from './mountains.js';
+import { parseGrove } from './grove-file.js';
+import authorGrove from '../groves/current.grove.json?raw';
 import './style.css';
 
 const EMPTY_FRAME = { progress: 0, sectionIndex: 0, bar: 1, bass: 0 };
@@ -20,15 +29,13 @@ function readMountainMotion() {
   try {
     const saved = localStorage.getItem(MOUNTAIN_MOTION_KEY);
     if (saved !== null && /^(100|[1-9]?\d)$/.test(saved)) return Number(saved);
-  } catch {
-  }
-  return 45;
+  } catch {}
+  return 50;
 }
 const formatNumber = (n) => String(n).padStart(2, '0');
 function clockTime(seconds) {
   return `${Math.floor(seconds / 60)}:${formatNumber(Math.floor(seconds % 60))}`;
 }
-const sectionGrid = SECTIONS.map((s) => `minmax(0, ${s.endBar - s.startBar + 1}fr)`).join(' ');
 function treeCount(n) {
   if (n % 10 === 1 && n % 100 !== 11) return `${n} дерево`;
   if ([2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100)) return `${n} дерева`;
@@ -42,12 +49,18 @@ function HelpDialog({ mode, onClose }) {
   const close = () => ref.current.close();
   const shortcuts = [
     ['Пробел', 'Играть или поставить на паузу'],
-    ['1 – 4', 'Выбрать голос для посадки'],
+    ['1 – 4', 'Выбрать голос для дерева или тучи'],
     ['E', 'Включить или выключить ластик'],
     ['Стрелки · Enter', 'На лугу выбрать место и посадить дерево'],
     ['Ctrl / ⌘ Z', 'Отменить изменение рощи'],
     ['← → · Enter', 'В кроне выбрать ветвь и сыграть'],
-    ['Esc', 'Отменить выбор места для пересадки'],
+    ['← →', 'На панораме сдвинуть дерево или вершину на долю. С Shift — на десятую доли'],
+    ['↑ ↓', 'Поднять или опустить вершину. С Shift — точнее'],
+    ['Стрелки · Enter', 'В небе выбрать тучу, сыграть её и начать правку'],
+    ['← → · ↑ ↓', 'Сдвинуть выделенную тучу на половину доли или на полутон'],
+    ['Shift + ← →', 'Укоротить или удлинить ноту'],
+    ['Delete', 'Удалить выделенную тучу'],
+    ['Esc', 'Снять выделение тучи или отменить пересадку'],
   ];
   return (
     <dialog
@@ -82,26 +95,55 @@ function HelpDialog({ mode, onClose }) {
           <p className="eyebrow">Об инструменте</p>
           <h2 id="help-title">Партитура гор</h2>
           <p>
-            Это пьеса для четырёх голосов, записанная в виде ландшафта. Курсор проходит долину слева направо.
-            На каждой вершине курсор играет басовую ноту, а деревья подсказывают оркестру, где вступить.
-            Нажмите метку горы и выберите её ноту, длительность и громкость в панели «Бас гор». Ползунок
-            «Движение гор» меняет размах покачивания вершин.
+            «Новый пейзаж» создаёт новую версию пьесы для четырёх голосов. Можно сменить только горы
+            или только деревья, даже во время игры. Стрелка на панораме вернёт предыдущий вариант.
           </p>
           <p>
-            Выберите голос и посадите его на лугу. Положение по горизонтали задаёт момент вступления, глубина
-            посадки влияет на регистр струнных, флейты и арфы. Уберите деревья на участке, чтобы услышать, как
-            музыка затихает.
+            Курсор читает тучи слева направо. Чем выше туча, тем выше звучит нота. Серые тучи соответствуют
+            белым клавишам, грозовые — чёрным. Ноты аккорда стоят друг над другом. Нажмите на тучу,
+            чтобы сыграть её выбранным голосом. Кнопка «12 клавиш» открывает клавиатуру для свободной игры.
+          </p>
+          <p>
+            Перетаскивайте тучу, чтобы менять высоту и время вступления. Потяните за круглый маркер
+            у края выделенной тучи, чтобы изменить длительность. «+ Туча» позволяет поставить новую
+            ноту в небе. Если несколько голосов звучат в унисон, туча управляет ими вместе.
+          </p>
+          <p>
+            В небе звучат оркестр, фоновый контрабас и ветви. Бас гор настраивается на самих вершинах
+            и в разделе «Бас гор». Включите «Соло», чтобы услышать его отдельно.
+          </p>
+          <p>
+            Следите за светлой точкой на хребте. На вершине бас звучит громче всего.
+            На спуске он стихает, пока на соседнем склоне нарастает следующая нота.
+            Чем шире гора, тем дольше звучит её нота.
+          </p>
+          <p>
+            Потяните вершину влево, чтобы пик баса прозвучал раньше, или вправо, чтобы он прозвучал позже.
+            При таком сдвиге нота сохраняется. Если поднять вершину, бас звучит сильнее и ярче.
+            Высота подсказывает ноту из аккорда такта. Нажмите на вершину для короткой пробы.
+            В панели «Бас гор» можно задать ноту вручную, менять ширину горы и громкость.
+            Ползунок «Движение гор» управляет анимацией.
+          </p>
+          <p>
+            Выберите голос и посадите дерево на лугу. Потяните крону влево, чтобы ветви заиграли раньше,
+            или вправо, чтобы они заиграли позже. Линия отмечает первую ноту, точки внизу — весь перебор.
+            Глубина посадки влияет на регистр струнных, флейты и арфы.
           </p>
           <p>
             У каждого дерева свой аккорд в ре миноре. Курсор проходит по кроне и играет её ноты по очереди.
             Кнопка «Ветви» показывает аккорд и порядок нот. Касанием можно сыграть отдельную ветвь даже на
-            паузе. Пересадите дерево в другое место, чтобы подобрать ему другую гармонию.
+            паузе. Дерево следует аккорду такта, если вы не закрепили аккорд в «Музыке дерева».
+            Чтобы добавить перебор и сохранить партию оркестра, выберите там «Партия дерева» → «Только ветви».
           </p>
           <p>
-            При 80 BPM пьеса длится 1 минуту 30 секунд. Во вступлении слышны редкие звуки, в развитии
-            появляется пульс, кульминация собирает плотный ансамбль, а кода возвращает длинные ноты и тишину.
-            Нажмите название части, чтобы перейти к ней. Чтобы изменить гармонию оркестра, откройте «Пульт
-            звука», выберите «Партитура», затем такт и его аккорд.
+            Во вступлении послушайте три ноты струнных — ре, ля, фа. В развитии этот рисунок
+            переходит к контрабасу. В кульминации флейта и арфа успевают обменяться мотивом за один такт.
+            В коде он звучит в обратном порядке. При 80 BPM круг длится 1 минуту 30 секунд.
+          </p>
+          <p>
+            Нажимайте на названия частей под панорамой для перехода. Зелёные штрихи показывают
+            плотность игры оркестра и ветвей, рыжая линия — громкость баса на склонах.
+            Аккорды тактов можно менять в «Пульте звука» на вкладке «Партитура».
           </p>
         </>
       )}
@@ -154,14 +196,35 @@ function VoiceCard({ voice, selected, level, muted, onSelect, onLevel, onMute })
     </article>
   );
 }
+function TimeGuide({ progress, label, notes }) {
+  return (
+    <div
+      className={notes ? 'time-guide tree-guide' : 'time-guide'}
+      aria-hidden="true"
+      style={{ '--time-x': progress * 100 + '%' }}
+    >
+      <span>{label}</span>
+      {notes?.map((position, index) => <i key={index} style={{ left: position * 100 + '%' }} />)}
+    </div>
+  );
+}
+
 function ScorePanel({
   engine,
-  mountains,
+  garden,
+  performanceSound,
+  soloMountains,
+  levels,
+  generate,
   selectedMountainId,
   onSelectMountain,
+  onMoveMountain,
+  onPlayCloud,
+  onCloudEdit,
+  onCloudVoice,
+  onMessage,
   children,
   playing,
-  trees,
   plant,
   remove,
   tool,
@@ -173,9 +236,41 @@ function ScorePanel({
   openInspector,
   undo,
   canUndo,
-  bpm,
 }) {
+  const { mountains, trees, bpm } = garden;
+  const [drag, setDrag] = useState(null);
+  const previewMountains = React.useMemo(
+    () => drag ? moveSummit(mountains, drag.id, drag, garden.score) : mountains,
+    [mountains, drag, garden.score],
+  );
+  const [spans, setSpans] = useState();
+  const [treeDrag, setTreeDrag] = useState(null);
+  const [focusedTreeId, setFocusedTreeId] = useState(null);
+  const previewGarden = React.useMemo(() => treeDrag ? {
+    ...garden, trees: garden.trees.map((tree) => tree.id === treeDrag.tree.id ? treeDrag.tree : tree),
+  } : garden, [garden, treeDrag]);
+  const previewSpans = React.useMemo(() => treeDrag
+    ? new Map(spans).set(treeDrag.tree.id, treeDrag.span)
+    : spans, [spans, treeDrag]);
+  const cue = React.useMemo(() => {
+    const tree = treeDrag?.tree ?? trees.find((t) => t.id === focusedTreeId);
+    if (!tree || tool === 'erase' || tool === 'move') return null;
+    const notes = planCrossings(previewGarden.trees, previewSpans, garden.score, garden.cloudEdits)
+      .filter((hit) => hit.tree.id === tree.id)
+      .map((hit) => hit.beat / TOTAL_BEATS);
+    const chord = getTreePhrase(tree, garden.score).chord.name;
+    const time = notes.length ? scoreTime(notes[0], bpm)
+      : tree.muted || tree.music?.level === 0 ? 'Без звука' : 'Пауза';
+    return { tree, notes, label: time + ' · ' + chord };
+  }, [treeDrag, trees, focusedTreeId, tool, previewGarden, previewSpans, garden.score, garden.cloudEdits, bpm]);
   const [frame, setFrame] = useState(EMPTY_FRAME);
+  const [keyboard, setKeyboard] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const lap = Math.floor(engine.beat / TOTAL_BEATS);
+  const clouds = React.useMemo(() => cloudScore({
+    trees: previewGarden.trees, score: garden.score,
+    sound: performanceSound, levels, spans: previewSpans, lap, cloudEdits: garden.cloudEdits,
+  }), [previewGarden.trees, garden.score, performanceSound, levels, previewSpans, lap, garden.cloudEdits]);
   const [motion, setMotion] = useState(readMountainMotion);
   const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia(REDUCED_MOTION_QUERY).matches);
   useEffect(() => {
@@ -190,8 +285,7 @@ function ScorePanel({
     setMotion(value);
     try {
       localStorage.setItem(MOUNTAIN_MOTION_KEY, String(value));
-    } catch {
-    }
+    } catch {}
   }
   const duration = (TOTAL_BEATS * 60) / bpm;
   useEffect(() => {
@@ -199,12 +293,72 @@ function ScorePanel({
   }, [engine]);
   return (
     <section className="score" aria-label="Интерактивная партитура">
+      <div className="landscape-tools">
+        <div className="generate" role="group" aria-label="Генерация пейзажа">
+          <button type="button" onClick={() => generate('all')} title="Перестроить горы и пересадить деревья">
+            <Icon name="shuffle" size={17} /> Новый пейзаж
+          </button>
+          <button type="button" onClick={() => generate('mountains')} title="Изменить рельеф и ноты баса">
+            <Icon name="ridge" size={18} /> Только горы
+          </button>
+          <button type="button" onClick={() => generate('trees')} title="Пересадить деревья, сохранив их голоса">
+            <Icon name="tree" size={17} /> Только деревья
+          </button>
+        </div>
+        <div className="mountain-control">
+          <label htmlFor="mountain-motion">Движение гор</label>
+          <input
+            id="mountain-motion"
+            type="range"
+            min="0"
+            max="100"
+            value={reducedMotion ? 0 : motion}
+            onChange={changeMotion}
+            disabled={reducedMotion}
+            aria-valuetext={reducedMotion || motion === 0 ? 'Горы неподвижны' : `${motion}%`}
+            aria-describedby={reducedMotion ? 'mountain-system-note' : undefined}
+          />
+          <span className="mountain-value" aria-hidden="true">
+            {reducedMotion ? 0 : motion}%
+          </span>
+          {reducedMotion && <small id="mountain-system-note">В системе включено уменьшение движения</small>}
+        </div>
+      </div>
       <div className="scene">
+        <CloudKeyboard
+          engine={engine}
+          clouds={clouds}
+          keyboard={keyboard}
+          soloMountains={soloMountains}
+          bpm={bpm}
+          progress={playing || frame.progress > 0 ? frame.progress : null}
+          voice={selectedVoice}
+          octave={performanceSound.voices[selectedVoice].octave}
+          onPlay={onPlayCloud}
+          edits={garden.cloudEdits}
+          onEdit={onCloudEdit}
+          adding={adding}
+          setAdding={setAdding}
+          onVoice={onCloudVoice}
+          onMessage={onMessage}
+          canAdd={Boolean(levels[selectedVoice] && performanceSound.layers.master &&
+            performanceSound.layers[selectedVoice === 'bass' ? 'bass' : 'orchestra'] &&
+            performanceSound.routes[selectedVoice].score)}
+          hideCaption={Boolean(treeDrag || drag)}
+        />
         <Landscape
+          onTreeSpans={setSpans}
           mountains={mountains}
+          previewMountains={previewMountains}
+          drag={drag}
+          onPreviewMountain={setDrag}
           selectedMountainId={selectedMountainId}
           onSelectMountain={onSelectMountain}
+          onMoveMountain={onMoveMountain}
           trees={trees}
+          treeDrag={treeDrag?.tree}
+          onPreviewTree={setTreeDrag}
+          onFocusTree={setFocusedTreeId}
           frame={frame}
           playing={playing}
           mountainMotion={reducedMotion ? 0 : motion / 100}
@@ -217,11 +371,47 @@ function ScorePanel({
           tool={tool}
           selectedVoice={selectedVoice}
         />
-        <div className="scene-top">
-          <div className="map-label">
-            <Icon name="frame" size={15} />
-            {tool === 'move' ? 'Укажите новое место' : tool === 'inspect' ? 'Выберите дерево' : 'Панорама'}
-          </div>
+        {drag && <TimeGuide progress={drag.x / MOUNTAIN_WIDTH} label={scoreTime(drag.x / MOUNTAIN_WIDTH, bpm)} />}
+        {treeDrag && cue && (
+          <TimeGuide
+            progress={cue.notes[0] ?? cue.tree.x}
+            label={(cue.notes.length ? 'Первая нота · ' : '') + cue.label}
+            notes={cue.notes}
+          />
+        )}
+        <div className="scene-top" hidden={Boolean(drag || treeDrag)}>
+          {cue || tool === 'move' ? (
+            <div className="map-label" role="status">
+              <Icon name={cue ? 'tree' : 'frame'} size={15} />
+              {cue ? VOICE_META[cue.tree.voice].species + ' · ' + cue.label : 'Укажите новое место'}
+            </div>
+          ) : (
+            <div className="sky-tools">
+              <button type="button" className="map-label sky-mode"
+                onClick={() => { setAdding(false); setKeyboard(!keyboard); }}
+                title={keyboard ? 'Показать ноты вдоль панорамы' : 'Открыть клавиатуру для свободной игры'}>
+                <Icon name={keyboard ? 'notes' : 'keyboard'} size={15} />
+                {keyboard ? 'По времени' : '12 клавиш'}
+              </button>
+              {!keyboard && (
+                <button type="button" className="map-label sky-mode" aria-pressed={adding}
+                  aria-label="Добавить тучу" title="Добавить тучу" onClick={() => setAdding(!adding)}>
+                  <Icon name="plus" size={14} /> Туча
+                </button>
+              )}
+              {!keyboard && garden.cloudEdits && (
+                <button type="button" className="map-label sky-mode sky-restore"
+                  aria-label="Сбросить правки туч" title="Сбросить правки туч, сохранив рощу и партитуру"
+                  onClick={() => {
+                    setAdding(false);
+                    onCloudEdit({});
+                    onMessage('Тучи снова следуют партитуре. Отмена вернёт ваши правки.');
+                  }}>
+                  <Icon name="reset" size={14} />
+                </button>
+              )}
+            </div>
+          )}
           <div className="bar-label">
             <i className={playing ? 'live' : ''} /> ТАКТ{' '}
             <b>
@@ -232,7 +422,7 @@ function ScorePanel({
             </span>
           </div>
         </div>
-        <div className="scene-bottom">
+        <div className="scene-bottom" hidden={Boolean(treeDrag)}>
           <div className="map-tools" role="group" aria-label="Редактирование ландшафта">
             <button
               className={tool === 'plant' ? 'active' : ''}
@@ -276,78 +466,32 @@ function ScorePanel({
           </span>
         </div>
       </div>
-      <div className="score-navigation">
-        <div className="timeline">
-          <div className="sequence-label">
-            <Icon name="loop" size={16} />
-            <span>Форма цикла</span>
-          </div>
-          <div
-            className="parts"
-            style={{ '--section-grid': sectionGrid }}
-            role="group"
-            aria-label="Перейти к части композиции"
-          >
-            {SECTIONS.map((section, i) => {
-              const current = frame.sectionIndex === i;
-              const offset = section.startBar - 1;
-              const fraction = (frame.progress * TOTAL_BARS - offset) / (section.endBar - offset);
-              return (
-                <button
-                  key={section.name}
-                  onClick={() => engine.seek(i)}
-                  className={current ? 'active-part' : ''}
-                  aria-current={current ? 'step' : undefined}
-                  aria-label={`Перейти к части ${section.name}`}
-                  title={`${section.name} · ${clockTime(Math.round((offset * duration) / TOTAL_BARS))}`}
-                >
-                  <span className="part-title">
-                    <i />
-                    {section.name}
-                  </span>
-                  <span className="part-line">
-                    <span style={{ width: `${Math.max(0, Math.min(100, fraction * 100))}%` }} />
-                  </span>
-                  <span className="bar-range">
-                    {formatNumber(section.startBar)} — {formatNumber(section.endBar)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <div className="mountain-control">
-          <label htmlFor="mountain-motion">Движение гор</label>
-          <input
-            id="mountain-motion"
-            type="range"
-            min="0"
-            max="100"
-            value={reducedMotion ? 0 : motion}
-            onChange={changeMotion}
-            disabled={reducedMotion}
-            aria-valuetext={reducedMotion || motion === 0 ? 'Горы неподвижны' : `${motion}%`}
-            aria-describedby={reducedMotion ? 'mountain-system-note' : undefined}
-          />
-          <span className="mountain-value" aria-hidden="true">
-            {reducedMotion ? 0 : motion}%
-          </span>
-          {reducedMotion && <small id="mountain-system-note">В системе включено уменьшение движения</small>}
-        </div>
-      </div>
+      <CycleMap
+        clouds={clouds}
+        mountains={previewMountains}
+        sound={performanceSound}
+        levels={levels}
+        frame={frame}
+        engine={engine}
+        duration={duration}
+      />
       {children}
     </section>
   );
 }
 function App() {
   const [{ garden, selectedId, history }, dispatch] = useReducer(editSession, null, () =>
-    startSession(readGarden()),
+    startSession(readGarden(parseGrove(authorGrove))),
   );
   const setGarden = (update) => dispatch({ type: 'settings', update });
   const inspector = useRef(null);
   const map = useRef(null);
-  const { trees, levels, bpm, muted, sound, score, mountains } = garden;
+  const { trees, levels, bpm, muted, sound, score, mountains, cloudEdits = null } = garden;
   const [selectedMountainId, setSelectedMountainId] = useState(firstMountainId);
+  const [soloMountains, setSoloMountains] = useState(false);
+  const performanceSound = React.useMemo(() => soloMountains
+    ? { ...sound, layers: { ...sound.layers, bass: 0, orchestra: 0, arpeggio: 0 } }
+    : sound, [soloMountains, sound]);
   const [playing, setPlaying] = useState(false);
   const [busy, setBusy] = useState(false);
   const [selectedVoice, setVoice] = useState('strings');
@@ -361,8 +505,8 @@ function App() {
     [levels, muted],
   );
   useEffect(() => {
-    engine.update({ trees, bpm, levels: effectiveLevels, sound, score, mountains });
-  }, [engine, trees, bpm, effectiveLevels, sound, score, mountains]);
+    engine.update({ trees, bpm, levels: effectiveLevels, sound: performanceSound, score, mountains, cloudEdits });
+  }, [engine, trees, bpm, effectiveLevels, performanceSound, score, mountains, cloudEdits]);
   useEffect(() => () => engine.dispose(), [engine]);
   useEffect(() => {
     try {
@@ -382,7 +526,7 @@ function App() {
   async function startPlayback() {
     setBusy(true);
     try {
-      setPlaying(await engine.play({ bpm, trees, levels: effectiveLevels, sound, score, mountains }));
+      setPlaying(await engine.play({ bpm, trees, levels: effectiveLevels, sound: performanceSound, score, mountains, cloudEdits }));
     } catch {
       audioError();
     } finally {
@@ -410,12 +554,20 @@ function App() {
     setSelectedMountainId(id);
     auditionMountain(id);
   }
+  function moveMountain(id, position) {
+    const next = moveSummit(mountains, id, position, score);
+    if (next === mountains) return;
+    dispatch({ type: 'landscape', changes: { mountains: next } });
+    engine.update({ mountains: next });
+    setSelectedMountainId(id);
+    if (position.y !== undefined) auditionMountain(id);
+  }
   function changeMountain(patch) {
     setGarden((prev) => ({
       ...prev,
       mountains: {
         ...prev.mountains,
-        [selectedMountainId]: { ...prev.mountains[selectedMountainId], ...patch },
+        [selectedMountainId]: updateMountain(prev.mountains[selectedMountainId], patch),
       },
     }));
   }
@@ -429,12 +581,33 @@ function App() {
     },
     [engine],
   );
+  const playCloud = useCallback(async (voice, midi, beat, duration, cloudId) => {
+    try {
+      const preview = engine.sound.previews[voice];
+      const played = await engine.auditionNote(voice, midi, {
+        ...preview, beat, duration: duration ?? preview.duration, cloudId,
+      });
+      if (!played) setNotice('Проба приглушена. Проверьте громкость голоса и настройки пробы в пульте звука.');
+    } catch {
+      audioError();
+    }
+  }, [engine]);
   function pickVoice(id) {
     setVoice(id);
     setTool('plant');
     audition(id, 0.5);
   }
-  const undo = () => dispatch({ type: 'undo' });
+  const undo = () => {
+    setNotice('');
+    dispatch({ type: 'undo' });
+  };
+  const editClouds = useCallback((cloudEdits) => dispatch({ type: 'landscape', changes: { cloudEdits } }), []);
+  function generate(scope) {
+    const changes = generateLandscape(garden, scope);
+    dispatch({ type: 'landscape', changes });
+    if (tool === 'move') setTool('plant');
+    setNotice('');
+  }
   function plant(x, y) {
     if (trees.length >= 128) {
       setNotice('В долине уже 128 деревьев. Уберите одно, чтобы освободить место.');
@@ -486,6 +659,7 @@ function App() {
     engine.reset();
     setPlaying(false);
     setTool('plant');
+    setSoloMountains(false);
     dispatch({ type: 'load', garden: next });
     setNotice('Роща открыта. Отмена вернёт предыдущую версию.');
   }
@@ -562,7 +736,7 @@ function App() {
               Партитура <em>гор</em>
             </h1>
             <p className="deck">
-              Нажмите на вершину, чтобы сыграть бас, или посадите на лугу звучащее дерево.{' '}
+              Двигайте горы и деревья. Курсор читает ноты в небе слева направо.{' '}
               <a className="console-shortcut" href="#sound-console">
                 Пульт звука ↓
               </a>
@@ -605,12 +779,19 @@ function App() {
         <div ref={map}>
           <ScorePanel
             engine={engine}
-            mountains={mountains}
+            garden={garden}
+            performanceSound={performanceSound}
+            soloMountains={soloMountains}
+            levels={effectiveLevels}
+            generate={generate}
             selectedMountainId={selectedMountainId}
             onSelectMountain={pickMountain}
-            bpm={bpm}
+            onMoveMountain={moveMountain}
+            onPlayCloud={playCloud}
+            onCloudEdit={editClouds}
+            onCloudVoice={setVoice}
+            onMessage={setNotice}
             playing={playing}
-            trees={trees}
             plant={plant}
             remove={remove}
             tool={tool}
@@ -624,7 +805,10 @@ function App() {
             openInspector={openInspector}
           >
             <MountainEditor
+              bpm={bpm}
               settings={mountains}
+              solo={soloMountains}
+              onSolo={setSoloMountains}
               selectedId={selectedMountainId}
               onChange={changeMountain}
               onSelect={setSelectedMountainId}
@@ -682,7 +866,7 @@ function App() {
               </p>
               <h2 id="voices-heading">Голоса ландшафта</h2>
             </div>
-            <p>Выберите голос для посадки</p>
+            <p>Выберите голос для дерева или новой тучи</p>
           </div>
           <div className="voices">
             {VOICES.map((voice) => (
